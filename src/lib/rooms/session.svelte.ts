@@ -281,6 +281,7 @@ export class RoomSession {
 		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
+		this.chat.noteSystem('joined', this.nickname);
 		return ok;
 	}
 
@@ -309,6 +310,7 @@ export class RoomSession {
 		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
+		this.chat.noteSystem('joined', this.nickname);
 		return ok;
 	}
 
