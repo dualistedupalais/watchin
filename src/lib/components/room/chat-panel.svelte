@@ -42,6 +42,8 @@
 	let inputEl = $state<HTMLInputElement | null>(null);
 	let unseenCount = $state(0);
 	let previousLastId: string | undefined;
+	let previousScrollHeight = 0;
+	let stickToBottom = true;
 	let typingTimer: ReturnType<typeof setTimeout> | null = null;
 
 	$effect(() => {
@@ -105,10 +107,13 @@
 
 	function handleLogScroll(): void {
 		if (!listEl) return;
-		if (isNearBottom(listEl)) unseenCount = 0;
+		const near = isNearBottom(listEl);
+		stickToBottom = near;
+		if (near) unseenCount = 0;
 	}
 
 	function jumpToBottom(): void {
+		stickToBottom = true;
 		scrollToBottom('smooth');
 		unseenCount = 0;
 	}
@@ -160,7 +165,6 @@
 	}
 
 	// Follow new messages when the reader is at the bottom, or when they sent the message.
-	let previousScrollHeight = 0;
 	$effect(() => {
 		if (!listEl) return;
 		const entries = chat.entries;
@@ -169,11 +173,12 @@
 			previousLastId = undefined;
 			unseenCount = 0;
 			previousScrollHeight = listEl.scrollHeight;
+			stickToBottom = true;
 			return;
 		}
 		const lastId = lastEntry.id;
 
-		const wasAtBottom = previousScrollHeight - listEl.scrollTop - listEl.clientHeight < 48;
+		const wasAtBottom = stickToBottom || isNearBottom(listEl);
 		previousScrollHeight = listEl.scrollHeight;
 
 		if (lastId === previousLastId) return;
@@ -181,11 +186,13 @@
 
 		const own = lastEntry.kind === 'message' ? chat.isOwn(lastEntry) : false;
 		if (wasAtBottom || own || entries.length <= 1) {
+			stickToBottom = true;
 			scrollToBottom(own ? 'smooth' : 'auto');
 			unseenCount = 0;
 			return;
 		}
 
+		stickToBottom = false;
 		unseenCount += 1;
 	});
 </script>
