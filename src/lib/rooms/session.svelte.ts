@@ -258,18 +258,21 @@ export class RoomSession {
 	}
 
 	async createRoom(input: Omit<CreateRoomInput, 'nickname'>): Promise<CreateRoomResult> {
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.status = 'joining';
 		const t0 = this.#clock.mono();
 		let result: CreateRoomResult;
 		try {
 			result = await this.#transport.createRoom({ ...input, nickname: this.nickname });
 		} catch (error) {
+			if (this.#destroyed) throw error;
 			this.#abandonLive();
 			this.errorCode = 'connection_failed';
 			this.status = 'idle';
 			throw error;
 		}
 		const t1 = this.#clock.mono();
+		if (this.#destroyed) throw new Error('session_destroyed');
 		if (isFailure(result)) {
 			this.#abandonLive();
 			this.errorCode = result.code;
@@ -281,23 +284,27 @@ export class RoomSession {
 		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.chat.noteSystem('joined', this.nickname);
 		return ok;
 	}
 
 	async joinByToken(input: Omit<JoinRoomInput, 'nickname'>): Promise<JoinRoomResult> {
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.status = 'joining';
 		const t0 = this.#clock.mono();
 		let result: JoinRoomResult;
 		try {
 			result = await this.#transport.joinRoom({ token: input.token, nickname: this.nickname });
 		} catch (error) {
+			if (this.#destroyed) throw error;
 			this.#abandonLive();
 			this.errorCode = 'connection_failed';
 			this.status = 'idle';
 			throw error;
 		}
 		const t1 = this.#clock.mono();
+		if (this.#destroyed) throw new Error('session_destroyed');
 		if (isFailure(result)) {
 			this.#abandonLive();
 			this.errorCode = result.code;
@@ -310,6 +317,7 @@ export class RoomSession {
 		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.chat.noteSystem('joined', this.nickname);
 		return ok;
 	}
@@ -505,8 +513,8 @@ export class RoomSession {
 	}
 
 	async #enterLive(roomId: string, recovering = false): Promise<void> {
+		if (this.#destroyed) return;
 		const generation = ++this.#connectGeneration;
-		this.#destroyed = false;
 		// A recovery keeps its attempt count so the delay can grow; a fresh entry starts over.
 		if (!recovering) this.#recoveryAttempt = 0;
 		this.status = 'syncing';

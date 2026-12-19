@@ -90,7 +90,7 @@
 - **Суть проблемы:** код реализует более сложную модель лидерства (immediate transfer on leave + creator reclaim + 20s claim_host fallback), а нормативные docs описывают старую модель. Это повышает риск неверных фиксов в sync/UX/SQL.
 - **План исправления:** обновить `docs/01-architecture.md`, `docs/02-protocol.md`, `docs/03-data-and-security.md` (описание RPC) под фактическое поведение; добавить явную матрицу сценариев (leave host, host reconnect creator, stale host timeout). Синхронизировать клиентские ожидания/тексты UI при необходимости.
 
-### [ ] H5. `RoomSession` можно “оживить” после destroy/disconnect из-за гонки с in-flight join/create
+### [x] H5. `RoomSession` можно “оживить” после destroy/disconnect из-за гонки с in-flight join/create
 
 - **Файлы/строки:**
   - `src/lib/rooms/session.svelte.ts:260-316` (`createRoom`/`joinByToken` не проверяют `#destroyed`/актуальность поколения после await)
