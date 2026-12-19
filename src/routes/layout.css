@@ -2209,6 +2209,13 @@
 		transform: translateY(-6px);
 	}
 }
+@media (prefers-reduced-motion: reduce) {
+	.chat-toast {
+		animation-name: none !important;
+		opacity: 1 !important;
+		transform: none !important;
+	}
+}
 
 /* Fullscreen chat (mockup 08) */
 .chat-toggle-btn {
