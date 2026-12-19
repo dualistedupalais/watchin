@@ -813,6 +813,8 @@ export class RoomSession {
 		this.#engine?.setHostPresent(this.hostPresent);
 		this.#onStateApplied?.(event.state);
 		this.#applyInBackground(event.state);
+		// Host transfer often means someone left; refresh roster so leave notice appears promptly.
+		if (this.roomId) void this.#pollSnapshot(this.roomId, generation);
 	}
 
 	#handleTransportStatus(status: TransportStatus): void {
