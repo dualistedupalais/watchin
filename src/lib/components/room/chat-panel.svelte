@@ -42,7 +42,6 @@
 	let inputEl = $state<HTMLInputElement | null>(null);
 	let unseenCount = $state(0);
 	let previousLastId: string | undefined;
-	let previousScrollHeight = 0;
 	let stickToBottom = true;
 	let typingTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -172,14 +171,12 @@
 		if (!lastEntry) {
 			previousLastId = undefined;
 			unseenCount = 0;
-			previousScrollHeight = listEl.scrollHeight;
 			stickToBottom = true;
 			return;
 		}
 		const lastId = lastEntry.id;
 
 		const wasAtBottom = stickToBottom || isNearBottom(listEl);
-		previousScrollHeight = listEl.scrollHeight;
 
 		if (lastId === previousLastId) return;
 		previousLastId = lastId;

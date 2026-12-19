@@ -2167,14 +2167,15 @@
 /* Chat toasts over video */
 .chat-toast-stack {
 	position: absolute;
-	top: max(var(--sp-24), env(safe-area-inset-top));
-	left: max(var(--sp-48), env(safe-area-inset-left));
+	top: var(--sp-24);
+	top: max(var(--sp-24), env(safe-area-inset-top, 0px));
+	left: var(--sp-16);
+	right: var(--sp-16);
 	z-index: 45;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
+	align-items: center;
 	gap: var(--sp-8);
-	max-width: min(420px, calc(100% - 32px));
 	pointer-events: none;
 }
 .chat-toast {
