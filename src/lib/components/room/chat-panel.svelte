@@ -242,11 +242,18 @@
 					{:else}
 						{@const own = chat.isOwn(entry)}
 						{@const prev = chat.entries[index - 1]}
+						{@const next = chat.entries[index + 1]}
 						{@const showAuthor =
 							!prev ||
 							prev.kind !== 'message' ||
 							prev.nickname !== entry.nickname ||
 							chat.isOwn(prev) !== own}
+						{@const showTime =
+							!next ||
+							next.kind !== 'message' ||
+							next.nickname !== entry.nickname ||
+							chat.isOwn(next) !== own ||
+							formatClockTime(next.ts) !== formatClockTime(entry.ts)}
 						<li
 							class="msg-row {own ? 'msg-row--out' : 'msg-row--in'} {showAuthor
 								? ''
@@ -259,7 +266,9 @@
 							<div class="msg-bubble {own ? 'msg-bubble--out' : 'msg-bubble--in'}">
 								{entry.text}
 							</div>
-							<time class="msg-time">{formatClockTime(entry.ts)}</time>
+							{#if showTime}
+								<time class="msg-time">{formatClockTime(entry.ts)}</time>
+							{/if}
 						</li>
 					{/if}
 				{/each}
