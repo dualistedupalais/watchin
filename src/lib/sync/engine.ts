@@ -199,15 +199,30 @@ export class SyncEngine {
 	setPlayer(player: Player): void {
 		if (this.destroyed || player === this.player) return;
 		const previousPlayer = this.player;
-		if (this.softCorrectionActive) previousPlayer.setRate(NORMAL_RATE);
+		if (this.softCorrectionActive) {
+			try {
+				previousPlayer.setRate(NORMAL_RATE);
+			} catch {
+				// Best effort: stale adapter may already be broken.
+			}
+		}
 		for (const unsubscribe of this.unsubscribers) unsubscribe();
 		this.unsubscribers = [];
 		this.cancelPendingSeek?.();
 		this.cancelPendingSeek = null;
 		this.pendingSeekPosition = 0;
 		this.player = player;
-		this.player.setRate(NORMAL_RATE);
-		this.playerStatus = player.getStatus();
+		try {
+			this.player.setRate(NORMAL_RATE);
+		} catch {
+			this.emitNotice('player_error');
+		}
+		try {
+			this.playerStatus = player.getStatus();
+		} catch {
+			this.playerStatus = 'error';
+			this.emitNotice('player_error');
+		}
 		// Capabilities belong to the adapter, so a replaced player gets a fresh tolerance.
 		this.echoGuard = new EchoGuard(this.clock, seekEchoToleranceFor(player.capabilities));
 		this.attachPlayer(player);
@@ -408,6 +423,8 @@ export class SyncEngine {
 				this.seekPlayer(expected);
 				this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
 			}
+		} catch {
+			this.emitNotice('player_error');
 		} finally {
 			this.tickRunning = false;
 			if (this.pendingImmediateResync) {
@@ -752,19 +769,35 @@ export class SyncEngine {
 
 	private pausePlayer(): void {
 		this.echoGuard.register('pause');
-		this.player.pause();
+		try {
+			this.player.pause();
+		} catch {
+			this.echoGuard.forget('pause');
+			this.emitNotice('player_error');
+		}
 	}
 
 	private seekPlayer(position: number): void {
 		const clamped = this.clampPosition(position);
 		this.echoGuard.registerSeek(clamped);
-		this.player.seek(clamped);
+		try {
+			this.player.seek(clamped);
+		} catch {
+			// No seeked echo can follow a failed call.
+			this.echoGuard.clear();
+			this.emitNotice('player_error');
+		}
 	}
 
 	private resetRate(): void {
 		if (!this.softCorrectionActive) return;
-		this.player.setRate(NORMAL_RATE);
-		this.softCorrectionActive = false;
+		try {
+			this.player.setRate(NORMAL_RATE);
+		} catch {
+			this.emitNotice('player_error');
+		} finally {
+			this.softCorrectionActive = false;
+		}
 	}
 
 	private currentPosition(): number {

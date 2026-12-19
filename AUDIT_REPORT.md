@@ -99,7 +99,7 @@
 - **Суть проблемы:** если `destroy()/disconnect()` случился во время сетевого join/create (unmount/navigation), поздний `#enterLive()` может сбросить `#destroyed` и поднять подписки/таймеры уже “мертвой” сессии. Это риск утечек подписок/фоновых опросов и неожиданных побочных эффектов.
 - **План исправления:** в начале `createRoom/joinByToken/#enterLive` проверять `#destroyed` и generation guard; не сбрасывать `#destroyed` в `#enterLive` (или делать это только если сессия явно не destroyed и generation актуален). После каждого await перед подпиской/применением состояния сверять `disposed/generation`.
 
-### [ ] H6. В `SyncEngine` вызовы адаптера `pause/seek/setRate/getStatus/getPosition/getDuration` не защищены от исключений
+### [x] H6. В `SyncEngine` вызовы адаптера `pause/seek/setRate/getStatus/getPosition/getDuration` не защищены от исключений
 
 - **Файлы/строки:**
   - `src/lib/sync/engine.ts:753-768` (`playPlayer` ловит ошибки play, но `pausePlayer/seekPlayer` нет)
