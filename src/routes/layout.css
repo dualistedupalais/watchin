@@ -1453,6 +1453,9 @@
 .msg-row--out {
 	align-items: flex-end;
 }
+.msg-row--grouped {
+	margin-top: calc(-1 * var(--sp-8));
+}
 .msg-author {
 	font-size: var(--fs-12);
 	line-height: var(--lh-12);

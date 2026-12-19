@@ -234,15 +234,28 @@
 			</ul>
 		{:else}
 			<ul class="chat-list">
-				{#each chat.entries as entry (entry.id)}
+				{#each chat.entries as entry, index (entry.id)}
 					{#if entry.kind === 'system'}
 						<li class="msg-system" data-testid="chat-system">
 							{systemText[entry.event](entry.nickname)}
 						</li>
 					{:else}
 						{@const own = chat.isOwn(entry)}
-						<li class="msg-row {own ? 'msg-row--out' : 'msg-row--in'}" data-testid="chat-message">
-							<span class="msg-author">{entry.nickname}</span>
+						{@const prev = chat.entries[index - 1]}
+						{@const showAuthor =
+							!prev ||
+							prev.kind !== 'message' ||
+							prev.nickname !== entry.nickname ||
+							chat.isOwn(prev) !== own}
+						<li
+							class="msg-row {own ? 'msg-row--out' : 'msg-row--in'} {showAuthor
+								? ''
+								: 'msg-row--grouped'}"
+							data-testid="chat-message"
+						>
+							{#if showAuthor}
+								<span class="msg-author">{entry.nickname}</span>
+							{/if}
 							<div class="msg-bubble {own ? 'msg-bubble--out' : 'msg-bubble--in'}">
 								{entry.text}
 							</div>
