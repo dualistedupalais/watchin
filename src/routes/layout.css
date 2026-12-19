@@ -2168,11 +2168,11 @@
 .chat-toast-stack {
 	position: absolute;
 	top: max(var(--sp-16), env(safe-area-inset-top));
-	right: max(var(--sp-16), env(safe-area-inset-right));
+	left: max(var(--sp-24), env(safe-area-inset-left));
 	z-index: 45;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-end;
+	align-items: flex-start;
 	gap: var(--sp-8);
 	max-width: min(420px, calc(100% - 32px));
 	pointer-events: none;
