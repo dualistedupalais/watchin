@@ -70,7 +70,7 @@
 	const chatToastTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
 	let seenToastId = '';
 	const CHAT_TOAST_MS = 4000;
-	const CHAT_TOAST_MAX = 4;
+	const CHAT_TOAST_MAX = 3;
 
 	$effect(() => {
 		const entries = chat.entries;
