@@ -122,11 +122,11 @@ create policy "room members write live" on realtime.messages
 |---|---|
 | `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
 | `create_room(nickname)` | Валидация ника; квота: не больше 10 открытых комнат на `auth.uid()` под `pg_advisory_xact_lock` → `too_many_rooms`; `join_token` = 4-цифровой код (retry при коллизии, legacy 32 hex остаётся валидным); вставка `rooms` (`max_participants = 10`, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
-| `join_room(token, nickname)` | Нормализовать код (`\d{4}` как есть, legacy 32 hex в lowercase), иначе `invalid_input`; найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
+| `join_room(token, nickname)` | Нормализовать код (`\d{4}` как есть, legacy 32 hex в lowercase), иначе `invalid_input`; найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at`; если вошёл исходный создатель комнаты (`creator_id`), вернуть ему host и опубликовать новое состояние |
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
-| `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at` (tie-break по `user_id`), иначе `not_eligible`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
-| `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`); обновить `rooms.last_active_at`; комнату и слот квоты хоста не освобождает |
+| `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 20 с`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at` (tie-break по `user_id`), иначе `not_eligible`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
+| `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`); если уходил хост и остались участники — передать host самому раннему участнику (`joined_at`, tie-break по `user_id`) и опубликовать состояние; если участников не осталось и состояние было `playing` — поставить `paused` с замороженным якорем; обновить `rooms.last_active_at`; комнату и слот квоты хоста не освобождает |
 | `close_room(roomId)` | Только хост (`rooms.host_id = auth.uid()`), в том числе после `leave_room` без membership; не-хост не-член → `not_member`; не-хост участник → `not_host`; комнаты нет → `room_not_found`. Перед удалением `realtime.send` события `closed` в `room:<id>:state` (private); `delete from rooms` каскадом удаляет участников и состояние, слот квоты освобождается |
 | `list_my_rooms()` | Для текущего `auth.uid()` вернуть активные комнаты пользователя: `last_active_at > now() - 1 hour` и (`host_id = auth.uid()` **или** есть запись в `room_members`). Нужно, чтобы хост видел комнаты, которые всё ещё занимают квоту, даже после `leave_room` (membership уже удалён). Возвращает только `roomId`, `joinToken`, `hostId`, `lastActiveAtMs`, `source` |
 | `peek_room(token)` | Лёгкая preflight-проверка токена для главной: без утечки состояния/участников. Возвращает `roomId` или `room_not_found`; невалидный формат токена тоже даёт `room_not_found` |
@@ -140,7 +140,7 @@ create policy "room members write live" on realtime.messages
 3. `rooms.host_id = auth.uid()` → иначе `not_host`.
 4. `expectedVersion = room_state.version` → иначе `{ ok:false, code:'version_conflict', state }`.
 5. Валидация команды (§5). Некорректно → `invalid_command`.
-6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`; `queue_add` → валидный `source` в конец `queue` (не больше 20); `queue_remove` → удалить элемент по индексу `0 ≤ index < length`; `queue_play_next` → элемент (по умолчанию первый) становится `source`, удаляется из очереди, `status := 'playing'`, `anchor_position := 0`.
+6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`; `queue_add` → валидный `source` в конец `queue` (не больше 20); `queue_remove` → удалить элемент по индексу `0 ≤ index < length`; `queue_move` → переставить элемент `fromIndex -> toIndex` внутри `queue`; `queue_play_next` → элемент (по умолчанию первый) становится `source`, удаляется из очереди, `status := 'playing'`, `anchor_position := 0`.
 7. `version := version + 1`, `updated_at := now()`; обновить `rooms.last_active_at`.
 8. `perform public.publish_room_state(room_id)` (внутри — `realtime.send` с `{v:2,state}` в `room:<id>:state`, private); вернуть `{ ok:true, state, serverNowMs }`.
 
@@ -162,7 +162,7 @@ create policy "room members write live" on realtime.messages
 | `local_mp4.durationSec` | `0 < d ≤ 43200` (12 ч; тот же потолок, что у `position` — иначе seek в конец файла был бы невозможен) |
 | `source` целиком | только поля из схемы; лишние ключи отбрасываются; размер JSON ≤ 1 КБ |
 | `queue` | массив `VideoSource`, ≤ 20 элементов; каждый элемент проходит `sanitized_video_source` |
-| `queue_remove.index` / `queue_play_next.index` | целое, `0 ≤ index < jsonb_array_length(queue)` |
+| `queue_remove.index` / `queue_play_next.index` / `queue_move.fromIndex` / `queue_move.toIndex` | целое, `0 ≤ index < jsonb_array_length(queue)`; для `queue_move` индексы должны отличаться |
 
 ## 6. Фоновые задачи (`pg_cron`)
 

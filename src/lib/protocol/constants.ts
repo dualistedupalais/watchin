@@ -42,8 +42,9 @@ export const ECHO_WINDOW_MS = 1000;
 export const SEEK_ECHO_WINDOW_MS = 5000;
 /** Whole-second players report a seek position rounded, so the echo match is approximate. */
 export const SEEK_ECHO_TOLERANCE_SEC = 2;
-export const HOST_ABSENT_CLAIM_MS = 150_000;
-export const HOST_ABSENT_SERVER_MS = 180_000;
+/** First auto-claim attempt waits for the server absence window; retries use the remaining interval. */
+export const HOST_ABSENT_CLAIM_MS = 10_000;
+export const HOST_ABSENT_SERVER_MS = 20_000;
 
 export const NICKNAME_MAX_LEN = 32;
 export const CHAT_MAX_LEN = 500;
