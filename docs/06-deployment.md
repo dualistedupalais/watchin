@@ -44,8 +44,8 @@ default-src 'self';
 script-src 'self' https://vk.ru https://www.youtube.com 'sha256-…';  # хеши дописывает Kit
 frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru;
 connect-src 'self' https://www.youtube.com https://<project-ref>.supabase.co wss://<project-ref>.supabase.co;
-img-src 'self' data: blob: https://i.ytimg.com https://*.rtbcdn.ru;
-media-src 'self' blob: https://*.rutube.ru https://*.rtbcdn.ru;
+img-src 'self' data: blob: https://i.ytimg.com;
+media-src 'self' blob:;
 style-src 'self' 'unsafe-inline';
 object-src 'none'; base-uri 'self'; form-action 'self';
 ```
@@ -54,7 +54,6 @@ object-src 'none'; base-uri 'self'; form-action 'self';
 - `https://www.youtube.com` в `connect-src` нужен oEmbed-запросу, которым панель очереди подставляет название ролика (это `fetch`, а не iframe; сам iframe закрыт `frame-src`).
 - `https://vk.ru` — единственный внешний origin VK-виджета: с него грузятся и скрипт, и iframe. `vk.com` и `vkvideo.ru` встречаются только в пользовательских ссылках и как источник ресурсов не подключаются, поэтому в политике не нужны.
 - `https://www.youtube.com` в `script-src` нужен потому, что `@videojs/youtube-video` грузит `https://www.youtube.com/iframe_api` скриптом в родительский документ (сам iframe закрыт `frame-src`). Без этого YouTube не играет в прод-сборке.
-- `https://*.rutube.ru` и `https://*.rtbcdn.ru` в `media-src` нужны нативному Rutube-плееру (HLS-манифест/сегменты с CDN Rutube). Резолв метаданных идёт same-origin через `/api/rutube/play-options/:id` (Vercel rewrite к `rutube.ru/api/play/options`), поэтому `connect-src` для Rutube не расширяется. `https://*.rtbcdn.ru` в `img-src` — обложки Rutube.
 - `frame-ancestors` в `<meta>` игнорируется браузером, поэтому запрет встраивания отдаётся заголовком `X-Frame-Options: DENY` из `vercel.json` (§2). Отдельного CSP-заголовка нет: он дублировал бы `<meta>` и разошёлся бы с хешами сборки.
 - `style-src 'unsafe-inline'` нужен инлайновым стилям компонентов; `script-src` без `unsafe-inline` (его заменяют хеши Kit).
 - В dev/preview CSP применяется тоже (Kit отдаёт её заголовком). `tests/e2e/csp.spec.ts` проходит вход, публикацию источника и play и падает, если консоль сообщила о нарушении политики (критерий R-7). Новый внешний origin добавляется в `csp.directives` в `vite.config.ts`, а не в `vercel.json`; после правки — `npm run build` и `node scripts/check-production-bundle.mjs`.

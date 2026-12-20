@@ -1,20 +1,19 @@
 <script lang="ts">
 	import { ru } from '#lib/i18n/ru';
-	import { isRutubeEnabled, isVkEnabled } from '#lib/players/flags';
+	import { isVkEnabled } from '#lib/players/flags';
 	import type { CreateRoomFormValue, LinkSourceKind } from '#lib/rooms/entry';
 
 	interface Props {
 		busy?: boolean;
 		errorMessage?: string | null;
 		onCreate: (value: CreateRoomFormValue) => void;
-		/** YouTube, VK and Rutube continue on the link screen. */
+		/** YouTube and VK continue on the link screen. */
 		onPickLink: (kind: LinkSourceKind) => void;
 	}
 
 	let { busy = false, errorMessage = null, onCreate, onPickLink }: Props = $props();
 
 	const vkEnabled = isVkEnabled();
-	const rutubeEnabled = isRutubeEnabled();
 	// A File is a class instance: deep proxies cannot wrap it (AGENTS.md §4).
 	let file = $state.raw<File | null>(null);
 	let fileInput: HTMLInputElement | null = $state(null);
@@ -56,19 +55,6 @@
 			<span class="source-name">{ru.room.sources.vk.title}</span>
 			<span class="source-desc">
 				{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
-			</span>
-		</button>
-
-		<button
-			type="button"
-			class="watchin-source-card"
-			data-testid="source-rutube"
-			disabled={!rutubeEnabled}
-			onclick={() => onPickLink('rutube')}
-		>
-			<span class="source-name">{ru.room.sources.rutube.title}</span>
-			<span class="source-desc">
-				{rutubeEnabled ? ru.room.sources.rutube.hint : ru.room.queuePanel.soon}
 			</span>
 		</button>
 

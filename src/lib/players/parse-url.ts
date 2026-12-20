@@ -162,79 +162,14 @@ export function parseVkUrl(input: string): VkUrlResult {
 		: { ok: true, value: { ownerId, videoId } };
 }
 
-export type RutubeUrlErrorCode =
-	'empty' | 'too_long' | 'unsupported_url' | 'unsupported_host' | 'invalid_id';
-
-export interface RutubeVideoRef {
-	videoId: string;
-}
-
-export type RutubeUrlResult =
-	{ ok: true; value: RutubeVideoRef } | { ok: false; code: RutubeUrlErrorCode };
-
-const RUTUBE_HOSTS: ReadonlySet<string> = new Set(['rutube.ru', 'www.rutube.ru', 'm.rutube.ru']);
-const RUTUBE_VIDEO_ID = /^[0-9a-f]{32}$/;
-const RUTUBE_PATH = /^\/(?:video|play\/embed|embed)\/([0-9a-fA-F]{32})\/?$/;
-
-/**
- * Parses public Rutube links into a validated video id (docs/04-players.md).
- * Only public `/video/<id>/` and `/play/embed/<id>/` forms are accepted; private
- * and shorts links are rejected (out of scope for v1).
- */
-export function parseRutubeUrl(input: string): RutubeUrlResult {
-	const raw = input.trim();
-	if (raw.length === 0) return { ok: false, code: 'empty' };
-	if (raw.length > MAX_URL_LENGTH) return { ok: false, code: 'too_long' };
-
-	// A bare 32-hex id is accepted for convenience, same as YouTube.
-	if (RUTUBE_VIDEO_ID.test(raw.toLowerCase()) && !raw.includes('/') && !raw.includes(':')) {
-		return { ok: true, value: { videoId: raw.toLowerCase() } };
-	}
-
-	let url: URL;
-	try {
-		url = new URL(raw);
-	} catch {
-		return { ok: false, code: 'unsupported_url' };
-	}
-	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-		return { ok: false, code: 'unsupported_url' };
-	}
-	if (url.username !== '' || url.password !== '' || url.port !== '') {
-		return { ok: false, code: 'unsupported_url' };
-	}
-	const host = url.hostname.toLowerCase();
-	if (!RUTUBE_HOSTS.has(host)) return { ok: false, code: 'unsupported_host' };
-
-	// Private links carry an access key; not supported in v1.
-	if (url.pathname.startsWith('/video/private/') || url.searchParams.has('p')) {
-		return { ok: false, code: 'unsupported_url' };
-	}
-	// Shorts are out of scope for v1.
-	if (url.pathname.startsWith('/shorts/')) {
-		return { ok: false, code: 'unsupported_url' };
-	}
-
-	const match = RUTUBE_PATH.exec(url.pathname);
-	const videoId = match?.[1]?.toLowerCase() ?? null;
-	if (videoId === null || !RUTUBE_VIDEO_ID.test(videoId)) {
-		return { ok: false, code: 'invalid_id' };
-	}
-	return { ok: true, value: { videoId } };
-}
-
 /**
  * Maps a pasted link to the room source it names. Both entry points (new room
  * and the in-room queue) share this one mapping; `null` means the link is invalid.
  */
-export function toVideoSource(kind: 'youtube' | 'vk' | 'rutube', raw: string): VideoSource | null {
+export function toVideoSource(kind: 'youtube' | 'vk', raw: string): VideoSource | null {
 	if (kind === 'youtube') {
 		const parsed = parseYouTubeUrl(raw);
 		return parsed.ok ? { type: 'youtube', videoId: parsed.value.videoId } : null;
-	}
-	if (kind === 'rutube') {
-		const parsed = parseRutubeUrl(raw);
-		return parsed.ok ? { type: 'rutube', videoId: parsed.value.videoId } : null;
 	}
 	const parsed = parseVkUrl(raw);
 	if (!parsed.ok) return null;

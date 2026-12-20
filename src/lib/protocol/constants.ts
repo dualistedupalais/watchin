@@ -1,7 +1,7 @@
 /** Normative values from docs/02-protocol.md §1 and docs/03-data-and-security.md §5. */
 
-/** v2 adds shared `queue` (ADR-0007); v3 adds `rutube` video source. */
-export const PROTOCOL_VERSION = 3 as const;
+/** v2 adds the shared `queue` field to RoomState (ADR-0007). */
+export const PROTOCOL_VERSION = 2 as const;
 
 /** Shared queue cap: the authoritative state stays small and validation bounded. */
 export const QUEUE_MAX_LEN = 20;

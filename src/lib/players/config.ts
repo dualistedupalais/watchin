@@ -50,9 +50,3 @@ export const VK_SEEK_JUMP_SEC = 3;
  * forever (docs/04-players.md §5).
  */
 export const VK_SEEK_CONFIRM_TIMEOUT_MS = 5000;
-
-/** How long to wait for Rutube play/options resolver before failing the load. */
-export const RUTUBE_RESOLVE_TIMEOUT_MS = 10_000;
-
-/** How long a native Rutube HLS video may stay silent before the load is declared failed. */
-export const RUTUBE_LOAD_TIMEOUT_MS = 15_000;

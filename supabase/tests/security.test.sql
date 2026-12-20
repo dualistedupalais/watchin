@@ -195,16 +195,6 @@ select 'vk_hash', public.apply_room_command(
   jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'vk', 'ownerId', '-1', 'videoId', '1', 'hash', '!'))
 );
 insert into invalid_results
-select 'rutube_id_short', public.apply_room_command(
-  (select room_id from ctx), 0,
-  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'rutube', 'videoId', 'abc'))
-);
-insert into invalid_results
-select 'rutube_id_upper', public.apply_room_command(
-  (select room_id from ctx), 0,
-  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'rutube', 'videoId', '576B517CD87F3F0EA2AE3EB552761EBB'))
-);
-insert into invalid_results
 select 'mp4_fingerprint', public.apply_room_command(
   (select room_id from ctx), 0,
   jsonb_build_object(
@@ -253,23 +243,6 @@ select ok(
   (select value->'state'->>'version' from invalid_results where name = 'unknown_type')::int = 0,
   'invalid commands do not advance version'
 );
-
-reset role;
-select is(
-  public.sanitized_video_source(
-    jsonb_build_object('type', 'rutube', 'videoId', '576b517cd87f3f0ea2ae3eb552761ebb')
-  )->>'type',
-  'rutube',
-  'sanitized_video_source accepts a valid rutube source'
-);
-select is(
-  public.sanitized_video_source(
-    jsonb_build_object('type', 'rutube', 'videoId', '576b517cd87f3f0ea2ae3eb552761ebb', 'p', 'secret')
-  ) ? 'p',
-  false,
-  'sanitized_video_source strips unknown rutube fields'
-);
-set local role authenticated;
 
 -- invalid_input on create.
 insert into invalid_results

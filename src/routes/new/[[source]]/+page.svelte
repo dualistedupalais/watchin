@@ -9,7 +9,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import CreateRoomForm from '#lib/components/room/create-room-form.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import { isRutubeEnabled, isVkEnabled } from '#lib/players/flags';
+	import { isVkEnabled } from '#lib/players/flags';
 	import { toVideoSource } from '#lib/players/parse-url';
 	import { readDevicePreferences } from '#lib/rooms/device-preferences';
 	import {
@@ -26,7 +26,7 @@
 	import { openRoomSession } from '../../room-session';
 
 	function isLinkKind(value: string | undefined): value is LinkSourceKind {
-		return value === 'youtube' || value === 'vk' || value === 'rutube';
+		return value === 'youtube' || value === 'vk';
 	}
 
 	const linkKind = $derived(isLinkKind(page.params.source) ? page.params.source : null);
@@ -114,10 +114,6 @@
 	function handlePickLink(kind: LinkSourceKind): void {
 		if (kind === 'vk' && !isVkEnabled()) {
 			errorMessage = ru.player.vkFeatureDisabled;
-			return;
-		}
-		if (kind === 'rutube' && !isRutubeEnabled()) {
-			errorMessage = ru.player.rutubeFeatureDisabled;
 			return;
 		}
 		void goto(resolve('/new/[[source]]', { source: kind }));
