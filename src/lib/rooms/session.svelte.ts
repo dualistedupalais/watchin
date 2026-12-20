@@ -383,6 +383,9 @@ export class RoomSession {
 				// A broadcast just applied to `roomState` may still be in flight in the engine;
 				// sending now would read a stale version and lose the command to version_conflict.
 				if (this.#backgroundApply) await this.#backgroundApply;
+				if (this.#destroyed || this.status === 'closed' || this.#engine !== existing) {
+					return { ok: false, code: 'not_ready' };
+				}
 				await existing.enqueue(command);
 				return { ok: true };
 			}
@@ -390,10 +393,14 @@ export class RoomSession {
 			if (!created) return { ok: false, code: 'not_ready' };
 			// A fresh engine starts at version 0; the server rejects older expected versions.
 			if (this.roomState) {
-				this.#engineInit = created.applyState(this.roomState).finally(() => {
-					this.#engineInit = null;
+				const init = created.applyState(this.roomState).finally(() => {
+					if (this.#engineInit === init) this.#engineInit = null;
 				});
-				await this.#engineInit;
+				this.#engineInit = init;
+				await init;
+			}
+			if (this.#destroyed || this.status === 'closed' || this.#engine !== created) {
+				return { ok: false, code: 'not_ready' };
 			}
 			await created.enqueue(command);
 			return { ok: true };
@@ -726,6 +733,14 @@ export class RoomSession {
 		}
 
 		this.status = 'online';
+		// Status flips during syncing are ignored by handleTransportStatus; re-check.
+		if (this.#transport.status !== 'online') {
+			this.errorCode = 'connection_lost';
+			this.status = 'reconnecting';
+			this.#stopBuffering();
+			this.#scheduleRecover();
+			return;
+		}
 		this.#recoveryAttempt = 0;
 		this.#cancelRecovery();
 		this.#startSnapshotPoll(roomId, generation);
@@ -1019,6 +1034,7 @@ export class RoomSession {
 		this.#snapshotPollToken += 1;
 		this.#snapshotTickRunning = false;
 		this.#snapshotFailures = 0;
+		this.#engineInit = null;
 		this.#backgroundApply = null;
 		this.#engine?.destroy();
 		this.#engine = null;

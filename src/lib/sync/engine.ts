@@ -332,6 +332,8 @@ export class SyncEngine {
 	/** One correction cycle (docs/02-protocol.md §6.4). */
 	async tick(immediateResync = false): Promise<void> {
 		if (this.destroyed) return;
+		// Host-absence transfer is independent of player load/correction.
+		this.checkAutomaticHostTransfer();
 		if (this.tickRunning || this.loadingSource) {
 			// Dropping a resync here would leave drift uncorrected until the next interval.
 			if (immediateResync) this.pendingImmediateResync = true;
@@ -340,7 +342,6 @@ export class SyncEngine {
 
 		this.tickRunning = true;
 		try {
-			this.checkAutomaticHostTransfer();
 			if (!this.state || !this.state.source || !this.clockSync.hasEstimate()) return;
 			const playerStatus = this.player.getStatus();
 			if (playerStatus === 'buffering' || playerStatus === 'ad' || playerStatus === 'loading')
@@ -377,6 +378,24 @@ export class SyncEngine {
 					if (this.endedRetryFailed) {
 						if (inCooldown) return;
 						this.endedRetryFailed = false;
+					}
+					// Fresh server-confirmed start while local player is still ended (e.g. same-source
+					// queue_play_next at position 0): resync locally instead of re-sending ended command.
+					// If the command pump is active (conflict/retry in flight), let the pump finish it.
+					if (
+						state.status === 'playing' &&
+						!atEnd &&
+						!this.pumpPromise &&
+						!(this.endedConflictRetried && this.pending.length > 0)
+					) {
+						this.endedNotified = false;
+						this.endedConflictRetried = false;
+						if (!inCooldown && absDrift > config.ignoreBelow) {
+							this.seekPlayer(expected);
+							this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
+						}
+						await this.playPlayer();
+						return;
 					}
 					// Deliberately not awaited: `handleEnded` pumps the command queue, and this
 					// tick can run inside that same queue (sendCommand -> applyState -> tick),
@@ -713,9 +732,17 @@ export class SyncEngine {
 		this.cancelLoadTimeout = cancelTimeout;
 		try {
 			const loaded = this.player.load(source, context).then(() => false);
+			let timeoutWon = false;
+			const guardedLoaded = loaded.catch((error) => {
+				if (timeoutWon) return false;
+				throw error;
+			});
 			// A blocked iframe may leave `load()` pending forever. Waiting on it would freeze
 			// ticks, queued states and host commands, so the engine gives up instead.
-			if (await Promise.race([loaded, timedOut])) {
+			if (await Promise.race([guardedLoaded, timedOut])) {
+				timeoutWon = true;
+				// Avoid unhandled rejection from a late load failure after timeout.
+				void loaded.catch(() => {});
 				if (this.loadGeneration === generation) this.emitNotice('player_error');
 				return;
 			}
