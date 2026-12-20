@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import X from '@lucide/svelte/icons/x';
 	import CreateRoomForm from '#lib/components/room/create-room-form.svelte';
 	import { ru } from '#lib/i18n/ru';
@@ -161,7 +162,17 @@
 			<CreateRoomForm {busy} {errorMessage} onCreate={handleCreate} onPickLink={handlePickLink} />
 		{:else}
 			<form class="new-form" novalidate onsubmit={handleLink}>
-				<h2 class="section-heading">{ru.room.sources[linkKind].title}</h2>
+				<h2 class="section-heading text-center">{ru.room.sources[linkKind].title}</h2>
+				<a
+					class="find-source-btn"
+					href={linkKind === 'youtube' ? 'https://www.youtube.com/' : 'https://vkvideo.ru/'}
+					target="_blank"
+					rel="noopener noreferrer"
+					data-testid="find-video-link"
+				>
+					{linkKind === 'youtube' ? ru.room.findOnYouTube : ru.room.findOnVk}
+					<ArrowUpRight class="svg-icon" />
+				</a>
 				<div class="field-group">
 					<label class="field-label" for="video-url">{ru.room.linkLabel}</label>
 					<input

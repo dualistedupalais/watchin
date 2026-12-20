@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Play from '@lucide/svelte/icons/play';
@@ -1162,6 +1163,18 @@
 											void addQueueLink(queueSource);
 									}}
 								>
+									<a
+										class="find-source-btn"
+										href={queueSource === 'youtube'
+											? 'https://www.youtube.com/'
+											: 'https://vkvideo.ru/'}
+										target="_blank"
+										rel="noopener noreferrer"
+										data-testid="find-video-link"
+									>
+										{queueSource === 'youtube' ? ru.room.findOnYouTube : ru.room.findOnVk}
+										<ArrowUpRight class="svg-icon" />
+									</a>
 									<label class="text-sm font-medium" for="queue-source-url">
 										{ru.room.linkLabel}
 									</label>
