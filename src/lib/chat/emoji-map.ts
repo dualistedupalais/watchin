@@ -250,10 +250,17 @@ export function unicodeFromEmojiId(id: string): string | null {
 function normalizeEmojiSegment(seg: string): string {
 	// Try as-is, then without variation selectors.
 	if (UNICODE_TO_EMOJI_ID.has(seg)) return seg;
-	const stripped = seg.replace(/️|︎/g, '');
+	const stripped = seg.replace(/\uFE0F|\uFE0E/g, '');
 	if (UNICODE_TO_EMOJI_ID.has(stripped)) return stripped;
-	const withVs = stripped + '️';
+	const withVs = stripped + '\uFE0F';
 	if (UNICODE_TO_EMOJI_ID.has(withVs)) return withVs;
+	// Strip skin tone modifiers and try base emoji.
+	const noTone = stripped.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, '');
+	if (noTone && noTone !== stripped) {
+		if (UNICODE_TO_EMOJI_ID.has(noTone)) return noTone;
+		const noToneVs = noTone + '\uFE0F';
+		if (UNICODE_TO_EMOJI_ID.has(noToneVs)) return noToneVs;
+	}
 	return seg;
 }
 
