@@ -1,10 +1,12 @@
 import { PROTOCOL_VERSION } from './constants';
 import {
 	chatEventSchema,
+	chatMediaEventSchema,
 	closedEventSchema,
 	presenceMetaSchema,
 	stateEventSchema,
 	type ChatEvent,
+	type ChatMediaEvent,
 	type ClosedEvent,
 	type PresenceMeta,
 	type StateEvent
@@ -54,4 +56,8 @@ export function parsePresenceMeta(input: unknown): ParseResult<PresenceMeta> {
 
 export function parseChatEvent(input: unknown): ParseResult<ChatEvent> {
 	return parseVersioned(input, chatEventSchema);
+}
+
+export function parseChatMediaEvent(input: unknown): ParseResult<ChatMediaEvent> {
+	return parseVersioned(input, chatMediaEventSchema);
 }

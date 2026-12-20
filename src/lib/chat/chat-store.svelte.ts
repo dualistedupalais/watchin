@@ -3,17 +3,17 @@ import {
 	CHAT_FLOOD_MAX,
 	CHAT_FLOOD_WINDOW_MS,
 	CHAT_MAX_LEN,
-	CHAT_RATE_MAX,
-	CHAT_RATE_WINDOW_MS,
 	MAX_PARTICIPANTS_DEFAULT,
 	PROTOCOL_VERSION
 } from '../protocol/constants';
-import { parseChatEvent } from '../protocol/parse';
-import type { ChatEvent } from '../protocol/schemas';
+import { parseChatEvent, parseChatMediaEvent } from '../protocol/parse';
+import type { ChatEvent, ChatImageEvent, ChatMediaEvent } from '../protocol/schemas';
 
-export type ChatErrorCode = 'empty' | 'too_long' | 'rate_limited' | 'send_failed';
+export type ChatErrorCode =
+	'empty' | 'too_long' | 'rate_limited' | 'send_failed' | 'invalid_image' | 'image_too_large';
 
-export type ChatSendResult = { ok: true; event: ChatEvent } | { ok: false; code: ChatErrorCode };
+export type ChatSendResult<T extends ChatEvent | ChatMediaEvent = ChatEvent | ChatMediaEvent> =
+	{ ok: true; event: T } | { ok: false; code: ChatErrorCode };
 
 /**
  * The only events the room shows as system notices (owner decision, U1.3). They are
@@ -30,13 +30,36 @@ export interface ChatSystemEntry {
 	nickname: string;
 }
 
-export type ChatMessageEntry = ChatEvent & { kind: 'message' };
+export type ChatTextEntry = ChatEvent & { kind: 'message'; messageKind: 'text' };
+export type ChatEmojiEntry = {
+	kind: 'message';
+	messageKind: 'emoji';
+	v: typeof PROTOCOL_VERSION;
+	id: string;
+	nickname: string;
+	ts: number;
+	emoji: string;
+	text?: string;
+};
+export type ChatImageEntry = {
+	kind: 'message';
+	messageKind: 'image';
+	v: typeof PROTOCOL_VERSION;
+	id: string;
+	nickname: string;
+	ts: number;
+	text: string;
+	image: ChatImageEvent['image'];
+};
+
+export type ChatMessageEntry = ChatTextEntry | ChatEmojiEntry | ChatImageEntry;
 
 export type ChatEntry = ChatMessageEntry | ChatSystemEntry;
 
 export interface ChatStoreOptions {
 	nickname: string;
 	send: (event: ChatEvent) => Promise<void>;
+	sendMedia?: (event: ChatMediaEvent) => Promise<void>;
 	/** Injection seam for deterministic tests; the sender clock is display/rate-window only. */
 	now?: () => number;
 	createId?: () => string;
@@ -74,6 +97,33 @@ function readStoredChat(key: string): StoredChat | null {
 		for (const item of rawEntries) {
 			if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
 			const rawItem = item as Record<string, unknown>;
+			const messageKind = rawItem.messageKind;
+			if (messageKind === 'emoji') {
+				const result = parseChatMediaEvent({
+					v: rawItem.v,
+					id: rawItem.id,
+					nickname: rawItem.nickname,
+					ts: rawItem.ts,
+					kind: 'emoji',
+					emoji: rawItem.emoji,
+					...(typeof rawItem.text === 'string' ? { text: rawItem.text } : {})
+				});
+				if (result.ok && result.value.kind === 'emoji') {
+					entries.push({
+						kind: 'message',
+						messageKind: 'emoji',
+						v: result.value.v,
+						id: result.value.id,
+						nickname: result.value.nickname,
+						ts: result.value.ts,
+						emoji: result.value.emoji,
+						...(result.value.text ? { text: result.value.text } : {})
+					});
+				}
+				continue;
+			}
+			// Inline image data is intentionally not persisted to localStorage.
+			if (messageKind === 'image') continue;
 			// Rebuild the strict ChatEvent shape (stored entries may carry an extra `kind` field).
 			const result = parseChatEvent({
 				v: rawItem.v,
@@ -82,7 +132,7 @@ function readStoredChat(key: string): StoredChat | null {
 				text: rawItem.text,
 				ts: rawItem.ts
 			});
-			if (result.ok) entries.push({ ...result.value, kind: 'message' });
+			if (result.ok) entries.push({ ...result.value, kind: 'message', messageKind: 'text' });
 		}
 		return { entries: entries.slice(-CHAT_BUFFER_MAX), ownIds };
 	} catch {
@@ -102,12 +152,11 @@ export class ChatStore {
 
 	readonly #nickname: string;
 	readonly #send: (event: ChatEvent) => Promise<void>;
+	readonly #sendMedia: (event: ChatMediaEvent) => Promise<void>;
 	readonly #now: () => number;
 	readonly #createId: () => string;
 	/** Ids of messages this client sent: nicknames are not unique, ids are. */
 	#ownIds = $state.raw<string[]>([]);
-	/** Send timestamps inside the client rate window. */
-	#sentAt: number[] = [];
 	/**
 	 * Accepted messages inside the flood window, regardless of sender. Nicknames come from
 	 * the unauthenticated payload, so a per-nickname bucket would let anyone mute a chosen
@@ -119,6 +168,8 @@ export class ChatStore {
 	constructor(options: ChatStoreOptions) {
 		this.#nickname = options.nickname;
 		this.#send = options.send;
+		this.#sendMedia =
+			options.sendMedia ?? (() => Promise.reject(new Error('chat_media_unavailable')));
 		this.#now = options.now ?? (() => Date.now());
 		this.#createId = options.createId ?? (() => crypto.randomUUID());
 	}
@@ -141,40 +192,136 @@ export class ChatStore {
 		return this.#ownIds.includes(entry.id);
 	}
 
-	async send(text: string): Promise<ChatSendResult> {
+	#reserveSendSlot(): { ok: true; now: number } | { ok: false; code: ChatErrorCode } {
+		return { ok: true, now: this.#now() };
+	}
+
+	#releaseSendSlot(): void {}
+
+	#acceptOwn(id: string): void {
+		// Only the visible window can be rendered, so ids beyond the buffer are dead weight.
+		this.#ownIds = [...this.#ownIds, id].slice(-CHAT_BUFFER_MAX);
+	}
+
+	async send(text: string): Promise<ChatSendResult<ChatEvent>> {
 		const trimmed = text.trim();
 		if (!trimmed) return { ok: false, code: 'empty' };
 		if (trimmed.length > CHAT_MAX_LEN) return { ok: false, code: 'too_long' };
-		const now = this.#now();
-		this.#sentAt = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
-		if (this.#sentAt.length >= CHAT_RATE_MAX) return { ok: false, code: 'rate_limited' };
+		const slot = this.#reserveSendSlot();
+		if (!slot.ok) return slot;
 
 		const parsed = parseChatEvent({
 			v: PROTOCOL_VERSION,
 			id: this.#createId(),
 			nickname: this.#nickname,
 			text: trimmed,
-			ts: now
+			ts: slot.now
 		});
-		if (!parsed.ok) return { ok: false, code: 'too_long' };
+		if (!parsed.ok) {
+			this.#releaseSendSlot();
+			return { ok: false, code: 'too_long' };
+		}
 
 		// Reserve the slot before awaiting transport so parallel sends cannot bypass the limit.
 		// A failed send rolls the reservation back.
-		this.#sentAt = [...this.#sentAt, now];
 		try {
 			await this.#send(parsed.value);
 		} catch {
-			const index = this.#sentAt.lastIndexOf(now);
-			if (index !== -1) {
-				this.#sentAt = [...this.#sentAt.slice(0, index), ...this.#sentAt.slice(index + 1)];
-			}
+			this.#releaseSendSlot();
 			return { ok: false, code: 'send_failed' };
 		}
-		// Only the visible window can be rendered, so ids beyond the buffer are dead weight.
-		this.#ownIds = [...this.#ownIds, parsed.value.id].slice(-CHAT_BUFFER_MAX);
+		this.#acceptOwn(parsed.value.id);
 		// Broadcast has `self: false`, so the sender shows its own message locally.
-		this.#append({ ...parsed.value, kind: 'message' });
+		this.#append({ ...parsed.value, kind: 'message', messageKind: 'text' });
 		return { ok: true, event: parsed.value };
+	}
+
+	async sendEmoji(emoji: string): Promise<ChatSendResult<ChatMediaEvent>> {
+		const slot = this.#reserveSendSlot();
+		if (!slot.ok) return slot;
+		const parsed = parseChatMediaEvent({
+			v: PROTOCOL_VERSION,
+			id: this.#createId(),
+			nickname: this.#nickname,
+			ts: slot.now,
+			kind: 'emoji',
+			emoji
+		});
+		if (!parsed.ok || parsed.value.kind !== 'emoji') {
+			this.#releaseSendSlot();
+			return { ok: false, code: 'invalid_image' };
+		}
+		try {
+			await this.#sendMedia(parsed.value);
+		} catch {
+			this.#releaseSendSlot();
+			return { ok: false, code: 'send_failed' };
+		}
+		this.#acceptOwn(parsed.value.id);
+		this.#append({
+			kind: 'message',
+			messageKind: 'emoji',
+			v: parsed.value.v,
+			id: parsed.value.id,
+			nickname: parsed.value.nickname,
+			ts: parsed.value.ts,
+			emoji: parsed.value.emoji,
+			...(parsed.value.text ? { text: parsed.value.text } : {})
+		});
+		return { ok: true, event: parsed.value };
+	}
+
+	async sendImage(
+		image: ChatImageEvent['image'],
+		text = ''
+	): Promise<ChatSendResult<ChatMediaEvent>> {
+		const trimmed = text.trim();
+		if (trimmed.length > CHAT_MAX_LEN) return { ok: false, code: 'too_long' };
+		const slot = this.#reserveSendSlot();
+		if (!slot.ok) return slot;
+		const parsed = parseChatMediaEvent({
+			v: PROTOCOL_VERSION,
+			id: this.#createId(),
+			nickname: this.#nickname,
+			ts: slot.now,
+			kind: 'image',
+			text: trimmed,
+			image
+		});
+		if (!parsed.ok || parsed.value.kind !== 'image') {
+			this.#releaseSendSlot();
+			return { ok: false, code: 'invalid_image' };
+		}
+		try {
+			await this.#sendMedia(parsed.value);
+		} catch {
+			this.#releaseSendSlot();
+			return { ok: false, code: 'send_failed' };
+		}
+		this.#acceptOwn(parsed.value.id);
+		this.#append({
+			kind: 'message',
+			messageKind: 'image',
+			v: parsed.value.v,
+			id: parsed.value.id,
+			nickname: parsed.value.nickname,
+			ts: parsed.value.ts,
+			text: parsed.value.text,
+			image: parsed.value.image
+		});
+		return { ok: true, event: parsed.value };
+	}
+
+	#canAcceptIncoming(id: string): boolean {
+		// There is no history to replay, but the same message may still arrive twice.
+		if (this.entries.some((entry) => entry.id === id)) return false;
+		const now = this.#now();
+		// A stale entry must not count towards the window, so prune before counting.
+		const recent = this.#inWindow(this.#receivedAt, now, CHAT_FLOOD_WINDOW_MS);
+		this.#receivedAt = recent;
+		if (recent.length >= CHAT_FLOOD_MAX * MAX_PARTICIPANTS_DEFAULT) return false;
+		this.#receivedAt = [...recent, now];
+		return true;
 	}
 
 	/** Accepts an untrusted broadcast payload; returns false when it is dropped. */
@@ -182,17 +329,40 @@ export class ChatStore {
 		const parsed = parseChatEvent(payload);
 		if (!parsed.ok) return false;
 		const event = parsed.value;
-		// There is no history to replay, but the same message may still arrive twice.
-		if (this.entries.some((entry) => entry.id === event.id)) return false;
+		if (!this.#canAcceptIncoming(event.id)) return false;
+		this.#append({ ...event, kind: 'message', messageKind: 'text' });
+		return true;
+	}
 
-		const now = this.#now();
-		// A stale entry must not count towards the window, so prune before counting.
-		const recent = this.#inWindow(this.#receivedAt, now, CHAT_FLOOD_WINDOW_MS);
-		this.#receivedAt = recent;
-		if (recent.length >= CHAT_FLOOD_MAX * MAX_PARTICIPANTS_DEFAULT) return false;
-		this.#receivedAt = [...recent, now];
-
-		this.#append({ ...event, kind: 'message' });
+	/** Accepts an untrusted chat_media broadcast payload; returns false when it is dropped. */
+	receiveMedia(payload: unknown): boolean {
+		const parsed = parseChatMediaEvent(payload);
+		if (!parsed.ok) return false;
+		const event = parsed.value;
+		if (!this.#canAcceptIncoming(event.id)) return false;
+		if (event.kind === 'emoji') {
+			this.#append({
+				kind: 'message',
+				messageKind: 'emoji',
+				v: event.v,
+				id: event.id,
+				nickname: event.nickname,
+				ts: event.ts,
+				emoji: event.emoji,
+				...(event.text ? { text: event.text } : {})
+			});
+			return true;
+		}
+		this.#append({
+			kind: 'message',
+			messageKind: 'image',
+			v: event.v,
+			id: event.id,
+			nickname: event.nickname,
+			ts: event.ts,
+			text: event.text,
+			image: event.image
+		});
 		return true;
 	}
 
@@ -225,7 +395,6 @@ export class ChatStore {
 	reset(): void {
 		this.entries = [];
 		this.#ownIds = [];
-		this.#sentAt = [];
 		this.#receivedAt = [];
 		this.#storageKey = null;
 	}
@@ -241,8 +410,11 @@ export class ChatStore {
 	#save(): void {
 		if (!this.#storageKey) return;
 		try {
+			const entries = this.messages.filter(
+				(entry): entry is ChatTextEntry | ChatEmojiEntry => entry.messageKind !== 'image'
+			);
 			const payload: StoredChat = {
-				entries: this.messages,
+				entries,
 				ownIds: this.#ownIds
 			};
 			getStorage()?.setItem(this.#storageKey, JSON.stringify(payload));

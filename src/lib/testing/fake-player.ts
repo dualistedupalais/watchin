@@ -9,7 +9,7 @@ import type { VideoSource } from '../protocol/schemas';
 import type { Clock, ClockCanceller } from '../ports/clock';
 import { POSITION_MAX_SEC } from '../protocol/constants';
 
-export type FakePlayerPreset = 'mp4' | 'youtube' | 'vk';
+export type FakePlayerPreset = 'mp4' | 'youtube' | 'vk' | 'rutube';
 
 export const FAKE_PLAYER_CAPABILITIES: Record<FakePlayerPreset, PlayerCapabilities> = {
 	mp4: {
@@ -29,6 +29,12 @@ export const FAKE_PLAYER_CAPABILITIES: Record<FakePlayerPreset, PlayerCapabiliti
 		timePrecisionSec: 1,
 		hideNativeControls: false,
 		reliableSeekEvent: false
+	},
+	rutube: {
+		softRate: true,
+		timePrecisionSec: 0.01,
+		hideNativeControls: true,
+		reliableSeekEvent: true
 	}
 };
 
@@ -196,20 +202,21 @@ export class FakePlayer implements Player {
 	getPlatformCapabilities(): PlayerPlatformCapabilities {
 		if (this.platformCapabilities) return this.platformCapabilities;
 		const type = this.source?.type ?? this.preset;
-		// E2E uses FakePlayer for YouTube/VK (PUBLIC_E2E). Keep this deterministic and
+		// E2E uses FakePlayer for YouTube/VK/Rutube (PUBLIC_E2E). Keep this deterministic and
 		// within testing module boundaries (no players/* runtime import).
-		if (type === 'local_mp4') {
+		if (type === 'local_mp4' || type === 'rutube') {
 			return { canNativeFullscreen: false, canPip: false, fullscreenMode: 'css', pipMode: 'none' };
 		}
 		const isIOS =
 			typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent ?? '');
+		const reason = type === 'youtube' ? 'youtube-embed' : 'vk-embed';
 		if (isIOS) {
 			return {
 				canNativeFullscreen: false,
 				canPip: false,
 				fullscreenMode: 'none',
 				pipMode: 'none',
-				reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
+				reason
 			};
 		}
 		return {
@@ -217,7 +224,7 @@ export class FakePlayer implements Player {
 			canPip: false,
 			fullscreenMode: 'css',
 			pipMode: 'none',
-			reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
+			reason
 		};
 	}
 

@@ -1,7 +1,7 @@
 /** Normative values from docs/02-protocol.md §1 and docs/03-data-and-security.md §5. */
 
-/** v2 adds the shared `queue` field to RoomState (ADR-0007). */
-export const PROTOCOL_VERSION = 2 as const;
+/** v2 adds shared `queue` (ADR-0007); v3 adds `rutube` video source. */
+export const PROTOCOL_VERSION = 3 as const;
 
 /** Shared queue cap: the authoritative state stays small and validation bounded. */
 export const QUEUE_MAX_LEN = 20;
@@ -55,6 +55,15 @@ export const CHAT_FLOOD_MAX = 10;
 export const CHAT_FLOOD_WINDOW_MS = 10_000;
 /** Client-only memory cap: there is no chat history, so a long session must not grow forever. */
 export const CHAT_BUFFER_MAX = 200;
+
+/** Inline image attachment (chat_media kind=image): client-compressed before send. */
+export const CHAT_IMAGE_MAX_BYTES = 120 * 1024;
+export const CHAT_IMAGE_DATA_MAX_CHARS = Math.ceil((CHAT_IMAGE_MAX_BYTES * 4) / 3) + 16;
+export const CHAT_IMAGE_MAX_EDGE_PX = 1280;
+export const CHAT_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
+export const CHAT_IMAGE_NAME_MAX_LEN = 120;
+/** Pack emoji reference id (static /emojis/<id>.avif). */
+export const CHAT_EMOJI_ID_PATTERN = /^[a-z0-9][a-z0-9_]{0,120}$/;
 export const PRESENCE_MIN_INTERVAL_MS = 6000;
 /** A failed presence track retries with doubling delays up to this cap. */
 export const PRESENCE_RETRY_MAX_MS = 60_000;

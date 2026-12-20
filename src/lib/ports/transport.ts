@@ -1,5 +1,6 @@
 import type {
 	ChatEvent,
+	ChatMediaEvent,
 	CloseRoomResult,
 	ClosedEvent,
 	CommandResult,
@@ -39,9 +40,11 @@ export interface Transport {
 	onClosed(listener: (event: ClosedEvent) => void): Unsubscribe;
 	onPresence(listener: (members: Readonly<Record<string, PresenceMeta>>) => void): Unsubscribe;
 	onChat(listener: (event: ChatEvent) => void): Unsubscribe;
+	onChatMedia(listener: (event: ChatMediaEvent) => void): Unsubscribe;
 
 	trackPresence(meta: PresenceMeta): Promise<void>;
 	sendChat(event: ChatEvent): Promise<void>;
+	sendChatMedia(event: ChatMediaEvent): Promise<void>;
 
 	serverTimeMs(): Promise<number>;
 	createRoom(input: CreateRoomInput): Promise<CreateRoomResult>;
