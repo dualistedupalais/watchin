@@ -132,7 +132,7 @@ create policy "room members write live" on realtime.messages
 | `peek_room(token)` | Лёгкая preflight-проверка токена для главной: без утечки состояния/участников. Возвращает `roomId` или `room_not_found`; невалидный формат токена тоже даёт `room_not_found` |
 | `prune_stale()` | **Server-only** scheduled cleanup; не клиентский контракт `02-protocol.md`; `revoke execute` у `public`, `anon`, `authenticated`; см. §6 |
 
-`room_failure(code, roomId?)` собирает JSON явно, без `jsonb_strip_nulls`: вложенный `state` обязан сохранять `"source": null`, иначе клиентская strict-схема отвергнет ответ (регрессия исправлена миграцией `20261213120000_room_failure_state.sql`). `state` прикладывается к ошибкам, где клиенту полезно текущее состояние (`room_full`, `not_host`, `version_conflict`, `invalid_command`, `not_eligible`); у `create_room` и `get_room_snapshot` его нет, а `join_room` прикладывает `state` только к `room_full`.
+`room_failure(code, roomId?)` собирает JSON явно, без `jsonb_strip_nulls`: вложенный `state` обязан сохранять `"source": null`, иначе клиентская strict-схема отвергнет ответ (регрессия исправлена миграцией `20261213120000_room_failure_state.sql`). `state` прикладывается к ошибкам, где клиенту полезно текущее состояние (`not_host`, `version_conflict`, `invalid_command`, `not_eligible`); у `create_room`, `get_room_snapshot` и `join_room` его нет (в том числе `room_full` не отдаёт state не-участнику).
 
 ### 4.1 `apply_room_command` — порядок проверок
 1. `auth.uid()` не null; `select … from rooms for update` (сериализация команд комнаты); нет комнаты → `room_not_found`.

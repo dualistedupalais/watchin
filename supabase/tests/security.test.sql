@@ -291,14 +291,9 @@ create temp table full_attempt as select public.join_room((select join_token fro
 select ok((select value->>'ok' from full_attempt)::boolean is not true, 'room_full rejected');
 select is((select value->>'code' from full_attempt), 'room_full', 'room_full error code');
 select is(
-  (select value->'state'->>'version' from full_attempt),
-  '0',
-  'room_full includes the current room state'
-);
-select is(
-  jsonb_typeof((select value->'state'->'source' from full_attempt)),
-  'null',
-  'room_full state keeps an explicit null source'
+  (select value ? 'state' from full_attempt),
+  false,
+  'room_full does not leak room state to a non-member'
 );
 
 -- claim_host when original host has been silent >3m and caller is earliest active member.
@@ -384,6 +379,13 @@ select last_active_at
 from public.rooms r
 where r.id = (select room_id from ctx);
 grant all on table leave_ctx to authenticated;
+
+-- Force a clearly old timestamp so an unconditional refresh is detectable even
+-- when the test runs in one transaction (now() is transaction-stable).
+update public.rooms
+set last_active_at = '2020-01-01T00:00:00Z'
+where id = (select room_id from ctx);
+update leave_ctx set last_active_at = '2020-01-01T00:00:00Z';
 
 select set_config(
   'request.jwt.claims',
