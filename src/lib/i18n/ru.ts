@@ -63,11 +63,25 @@ export const ru = {
 			inputLabel: 'Сообщение',
 			placeholder: 'Сообщение',
 			send: 'Отправить',
+			attachImage: 'Прикрепить изображение',
+			removeImage: 'Убрать изображение',
+			emoji: 'Смайлики',
+			emojiSearch: 'Поиск смайлика',
+			emojiSearchPlaceholder: 'Поиск',
+			emojiEmpty: 'Ничего не найдено',
+			emojiLoading: 'Загружаем смайлики…',
+			emojiLoadError: 'Не удалось загрузить смайлики.',
+			imagePreview: 'Выбранное изображение',
+			imageOpen: 'Открыть изображение',
+			imageClose: 'Закрыть изображение',
+			sticker: 'Стикер',
 			errors: {
 				empty: 'Введите сообщение.',
 				tooLong: 'Сообщение длиннее 500 символов.',
 				rateLimited: 'Слишком часто. Подождите пару секунд.',
-				sendFailed: 'Не удалось отправить сообщение. Попробуйте ещё раз.'
+				sendFailed: 'Не удалось отправить сообщение. Попробуйте ещё раз.',
+				invalidImage: 'Не удалось прочитать изображение.',
+				imageTooLarge: 'Изображение слишком большое. Выберите файл поменьше.'
 			},
 			/** Local notices derived from presence/host changes; never sent over the wire. */
 			system: {

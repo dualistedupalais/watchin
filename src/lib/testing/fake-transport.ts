@@ -9,6 +9,7 @@ import {
 import {
 	roomCommandSchema,
 	type ChatEvent,
+	type ChatMediaEvent,
 	type CloseRoomResult,
 	type ClosedEvent,
 	type CommandResult,
@@ -315,6 +316,13 @@ export class FakeTransportServer {
 		}
 	}
 
+	publishChatMedia(roomId: string, event: ChatMediaEvent): void {
+		for (const client of [...this.clients]) {
+			if (client.roomId === roomId && client.status === 'online')
+				client.receiveChatMedia({ ...event });
+		}
+	}
+
 	/** Presence is room-wide: every client in the room sees who is currently tracking. */
 	publishPresence(roomId: string): void {
 		const members: Record<string, PresenceMeta> = {};
@@ -391,6 +399,7 @@ export class FakeTransport implements Transport {
 		(members: Readonly<Record<string, PresenceMeta>>) => void
 	>();
 	private readonly chatListeners = new Set<(event: ChatEvent) => void>();
+	private readonly chatMediaListeners = new Set<(event: ChatMediaEvent) => void>();
 	private readonly statusListeners = new Set<(status: TransportStatus) => void>();
 	private readonly scheduled = new Set<() => void>();
 	private presenceByRoom = new Map<string, PresenceMeta>();
@@ -465,6 +474,11 @@ export class FakeTransport implements Transport {
 		return () => this.chatListeners.delete(listener);
 	}
 
+	onChatMedia(listener: (event: ChatMediaEvent) => void): Unsubscribe {
+		this.chatMediaListeners.add(listener);
+		return () => this.chatMediaListeners.delete(listener);
+	}
+
 	trackPresence(meta: PresenceMeta): Promise<void> {
 		if (!this.roomId) return Promise.resolve();
 		this.presenceByRoom.set(this.roomId, { ...meta });
@@ -474,6 +488,11 @@ export class FakeTransport implements Transport {
 
 	sendChat(event: ChatEvent): Promise<void> {
 		if (this.roomId) this.server.publishChat(this.roomId, event);
+		return Promise.resolve();
+	}
+
+	sendChatMedia(event: ChatMediaEvent): Promise<void> {
+		if (this.roomId) this.server.publishChatMedia(this.roomId, event);
 		return Promise.resolve();
 	}
 
@@ -597,6 +616,10 @@ export class FakeTransport implements Transport {
 
 	receiveChat(event: ChatEvent): void {
 		for (const listener of this.chatListeners) listener({ ...event });
+	}
+
+	receiveChatMedia(event: ChatMediaEvent): void {
+		for (const listener of this.chatMediaListeners) listener({ ...event });
 	}
 
 	receivePresence(members: Readonly<Record<string, PresenceMeta>>): void {

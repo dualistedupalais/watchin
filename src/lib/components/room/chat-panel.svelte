@@ -5,11 +5,30 @@
 </script>
 
 <script lang="ts">
-	import type { ChatErrorCode, ChatStore, ChatSystemEntry } from '#lib/chat/chat-store.svelte';
+	import type {
+		ChatErrorCode,
+		ChatStore,
+		ChatSystemEntry,
+		ChatMessageEntry
+	} from '#lib/chat/chat-store.svelte';
 	import { onDestroy, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { ru } from '#lib/i18n/ru';
 	import { CHAT_MAX_LEN } from '#lib/protocol/constants';
 	import { formatClockTime } from './format-time';
+	import {
+		prepareChatImage,
+		chatImageBlobUrl,
+		chatImageDataUrl,
+		type PreparedChatImage
+	} from '#lib/chat/image';
+	import {
+		loadEmojiCatalog,
+		filterEmojis,
+		emojiSrc,
+		type EmojiItem
+	} from '#lib/chat/emoji-catalog';
+	import { unicodeFromEmojiId, extractMappedEmojiIds } from '#lib/chat/emoji-map';
 
 	interface Props {
 		chat: ChatStore;
@@ -40,10 +59,38 @@
 	let busy = $state(false);
 	let listEl = $state<HTMLElement | null>(null);
 	let inputEl = $state<HTMLInputElement | null>(null);
+	let fileInputEl = $state<HTMLInputElement | null>(null);
 	let unseenCount = $state(0);
 	let previousLastId: string | undefined;
 	let stickToBottom = true;
 	let typingTimer: ReturnType<typeof setTimeout> | null = null;
+
+	let emojiOpen = $state(false);
+	let emojiQuery = $state('');
+	let emojiItems = $state<EmojiItem[] | null>(null);
+	let emojiLoading = $state(false);
+	let emojiLoadError = $state<string | null>(null);
+	let emojiVisibleCount = $state(120);
+
+	let pendingImage = $state<{ previewUrl: string; image: PreparedChatImage } | null>(null);
+	let imageBusy = $state(false);
+	let dragOver = $state(false);
+	let lightbox = $state<{ src: string; alt: string } | null>(null);
+
+	const blobUrls = new SvelteSet<string>();
+
+	function makeBlobUrl(image: { mime: string; data: string }): string {
+		const url = chatImageBlobUrl(image);
+		blobUrls.add(url);
+		return url;
+	}
+
+	function revokeBlobUrl(url: string | null | undefined): void {
+		if (!url) return;
+		if (!blobUrls.has(url)) return;
+		URL.revokeObjectURL(url);
+		blobUrls.delete(url);
+	}
 
 	$effect(() => {
 		if (!live) return;
@@ -61,7 +108,9 @@
 		empty: ru.room.chat.errors.empty,
 		too_long: ru.room.chat.errors.tooLong,
 		rate_limited: ru.room.chat.errors.rateLimited,
-		send_failed: ru.room.chat.errors.sendFailed
+		send_failed: ru.room.chat.errors.sendFailed,
+		invalid_image: ru.room.chat.errors.invalidImage,
+		image_too_large: ru.room.chat.errors.imageTooLarge
 	};
 
 	const systemText: Record<ChatSystemEntry['event'], (nickname: string) => string> = {
@@ -69,6 +118,9 @@
 		left: ru.room.chat.system.left,
 		host_changed: ru.room.chat.system.hostChanged
 	};
+
+	const filteredEmojis = $derived(emojiItems ? filterEmojis(emojiItems, emojiQuery) : []);
+	const visibleEmojis = $derived(filteredEmojis.slice(0, emojiVisibleCount));
 
 	function isNearBottom(el: HTMLElement): boolean {
 		return el.scrollHeight - el.scrollTop - el.clientHeight < 48;
@@ -120,6 +172,18 @@
 	onDestroy(() => {
 		clearTypingTimer();
 		notifyTyping(false);
+		if (pendingImage) revokeBlobUrl(pendingImage.previewUrl);
+		for (const url of blobUrls) URL.revokeObjectURL(url);
+		blobUrls.clear();
+	});
+
+	$effect(() => {
+		if (!lightbox) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') closeLightbox();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
 	});
 
 	function resetViewportScroll(): void {
@@ -134,26 +198,231 @@
 		const next = event.relatedTarget as Node | null;
 		const input = event.currentTarget as HTMLInputElement | null;
 		if (next && input?.form?.contains(next)) return;
+		// Do not scroll-reset when moving into emoji picker.
+		const target = next as HTMLElement | null;
+		if (target?.closest?.(`[data-emoji-picker="${uid}"]`)) return;
 		resetViewportScroll();
+	}
+
+	function setPendingImage(image: PreparedChatImage | null): void {
+		if (pendingImage) revokeBlobUrl(pendingImage.previewUrl);
+		if (!image) {
+			pendingImage = null;
+			return;
+		}
+		pendingImage = { image, previewUrl: makeBlobUrl(image) };
+	}
+
+	async function selectImageFile(file: File): Promise<void> {
+		if (imageBusy) return;
+		imageBusy = true;
+		error = null;
+		try {
+			const result = await prepareChatImage(file);
+			if (!result.ok) {
+				error = errors[result.code];
+				return;
+			}
+			setPendingImage(result.image);
+		} catch {
+			error = errors.invalid_image;
+		} finally {
+			imageBusy = false;
+			if (fileInputEl) fileInputEl.value = '';
+		}
+	}
+
+	function openFilePicker(): void {
+		fileInputEl?.click();
+	}
+
+	function handleFileChange(event: Event): void {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (file) void selectImageFile(file);
+	}
+
+	function handleDragEnter(event: DragEvent): void {
+		if (!event.dataTransfer?.types?.includes('Files')) return;
+		event.preventDefault();
+		dragOver = true;
+	}
+
+	function handleDragOver(event: DragEvent): void {
+		if (!event.dataTransfer?.types?.includes('Files')) return;
+		event.preventDefault();
+		event.dataTransfer.dropEffect = 'copy';
+		dragOver = true;
+	}
+
+	function handleDragLeave(event: DragEvent): void {
+		const current = event.currentTarget as HTMLElement | null;
+		const related = event.relatedTarget as Node | null;
+		if (current && related && current.contains(related)) return;
+		dragOver = false;
+	}
+
+	function handleDrop(event: DragEvent): void {
+		event.preventDefault();
+		dragOver = false;
+		const file = event.dataTransfer?.files?.[0];
+		if (!file) return;
+		if (!file.type.startsWith('image/')) {
+			error = errors.invalid_image;
+			return;
+		}
+		void selectImageFile(file);
+	}
+
+	function handlePaste(event: ClipboardEvent): void {
+		const items = event.clipboardData?.items;
+		if (!items) return;
+		for (const item of items) {
+			if (!item.type.startsWith('image/')) continue;
+			const file = item.getAsFile();
+			if (!file) continue;
+			event.preventDefault();
+			void selectImageFile(file);
+			return;
+		}
+	}
+
+	async function ensureEmojiCatalog(): Promise<void> {
+		if (emojiItems || emojiLoading) return;
+		emojiLoading = true;
+		emojiLoadError = null;
+		try {
+			emojiItems = await loadEmojiCatalog();
+		} catch {
+			emojiLoadError = ru.room.chat.emojiLoadError;
+		} finally {
+			emojiLoading = false;
+		}
+	}
+
+	function toggleEmojiPicker(): void {
+		emojiOpen = !emojiOpen;
+		if (emojiOpen) {
+			emojiVisibleCount = 120;
+			void ensureEmojiCatalog();
+		}
+	}
+
+	function closeEmojiPicker(): void {
+		emojiOpen = false;
+	}
+
+	function handleEmojiSearchInput(event: Event): void {
+		emojiQuery = (event.currentTarget as HTMLInputElement).value;
+		emojiVisibleCount = 120;
+	}
+
+	function handleEmojiGridScroll(event: Event): void {
+		const el = event.currentTarget as HTMLElement;
+		if (el.scrollTop + el.clientHeight >= el.scrollHeight - 80) {
+			if (emojiVisibleCount < filteredEmojis.length) {
+				emojiVisibleCount = Math.min(filteredEmojis.length, emojiVisibleCount + 120);
+			}
+		}
+	}
+
+	function insertEmoji(emojiId: string): void {
+		const unicode = unicodeFromEmojiId(emojiId);
+		if (!unicode) {
+			void sendEmojiSticker(emojiId);
+			return;
+		}
+		const input = inputEl;
+		if (input) {
+			const start = input.selectionStart ?? text.length;
+			const end = input.selectionEnd ?? text.length;
+			text = text.slice(0, start) + unicode + text.slice(end);
+			requestAnimationFrame(() => {
+				input.focus({ preventScroll: true });
+				const pos = start + unicode.length;
+				input.setSelectionRange(pos, pos);
+			});
+		} else {
+			text += unicode;
+		}
+		handleInput();
+	}
+
+	async function sendEmojiSticker(emojiId: string): Promise<void> {
+		if (busy || imageBusy) return;
+		busy = true;
+		error = null;
+		try {
+			const result = await chat.sendEmoji(emojiId);
+			if (result.ok) {
+				closeEmojiPicker();
+				clearTypingTimer();
+				notifyTyping(false);
+			} else if (result.code !== 'empty' && result.code !== 'rate_limited') {
+				error = errors[result.code] ?? errors.send_failed;
+			}
+		} finally {
+			busy = false;
+			inputEl?.focus({ preventScroll: true });
+		}
+	}
+
+	function openLightbox(entry: ChatMessageEntry): void {
+		if (entry.messageKind !== 'image') return;
+		lightbox = {
+			src: chatImageDataUrl(entry.image),
+			alt: entry.text || ru.room.chat.imageOpen
+		};
+	}
+
+	function closeLightbox(): void {
+		lightbox = null;
+	}
+
+	function animatedEmojiIds(entry: ChatMessageEntry): string[] | null {
+		if (entry.messageKind !== 'text') return null;
+		const ids = extractMappedEmojiIds(entry.text);
+		if (!ids || ids.length === 0) return null;
+		const isDesktop =
+			typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+		const max = isDesktop ? 24 : 8;
+		if (ids.length > max) return null;
+		return ids;
+	}
+
+	function emojiSizeClass(count: number): string {
+		if (count <= 4) return 'msg-emoji-lg';
+		return 'msg-emoji-md';
 	}
 
 	async function send(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (busy) return;
+		if (busy || imageBusy) return;
 		// Keep the mobile keyboard open: refocus synchronously during the user gesture.
 		inputEl?.focus({ preventScroll: true });
 		busy = true;
 		const submitted = text;
+		const imageToSend = pendingImage?.image ?? null;
 		try {
-			const result = await chat.send(submitted);
+			let result: { ok: true } | { ok: false; code: ChatErrorCode };
+			if (imageToSend) {
+				result = await chat.sendImage(imageToSend, submitted);
+			} else {
+				const trimmed = submitted.trim();
+				if (!trimmed) {
+					return;
+				}
+				result = await chat.send(trimmed);
+			}
 			if (result.ok) {
 				// Keep whatever the user typed while the send was in flight.
 				if (text === submitted) text = '';
+				setPendingImage(null);
 				error = null;
 				clearTypingTimer();
 				notifyTyping(false);
-			} else {
-				error = errors[result.code];
+			} else if (result.code !== 'empty' && result.code !== 'rate_limited') {
+				error = errors[result.code] ?? errors.send_failed;
 			}
 		} finally {
 			// A rejected send must not leave the composer disabled forever.
@@ -194,7 +463,15 @@
 	});
 </script>
 
-<section class="watchin-chat-panel" aria-labelledby={headingId} data-testid="chat-panel">
+<section
+	class="watchin-chat-panel {dragOver ? 'is-dragover' : ''}"
+	aria-labelledby={headingId}
+	data-testid="chat-panel"
+	ondragenter={handleDragEnter}
+	ondragover={handleDragOver}
+	ondragleave={handleDragLeave}
+	ondrop={handleDrop}
+>
 	<header class="chat-head">
 		<h2 id={headingId} class="chat-heading">{ru.room.chat.heading}</h2>
 		<span class="chat-count">{count} {ru.room.inRoom}</span>
@@ -267,9 +544,74 @@
 							{#if showAuthor}
 								<span class="msg-author">{entry.nickname}</span>
 							{/if}
-							<div class="msg-bubble {own ? 'msg-bubble--out' : 'msg-bubble--in'}">
-								{entry.text}
-							</div>
+							{#if entry.messageKind === 'emoji'}
+								<div
+									class="msg-emoji-only msg-emoji-lg {own
+										? 'msg-emoji-only--out'
+										: 'msg-emoji-only--in'}"
+								>
+									<img
+										class="msg-emoji-img"
+										src={emojiSrc(entry.emoji)}
+										alt={entry.emoji.replaceAll('_', ' ')}
+										loading="lazy"
+										decoding="async"
+										width="56"
+										height="56"
+									/>
+								</div>
+							{:else if entry.messageKind === 'image'}
+								<div
+									class="msg-bubble msg-bubble--media {own ? 'msg-bubble--out' : 'msg-bubble--in'}"
+								>
+									<button
+										type="button"
+										class="msg-image-btn"
+										data-testid="chat-image-open"
+										aria-label={ru.room.chat.imageOpen}
+										onclick={() => openLightbox(entry)}
+									>
+										<img
+											class="msg-image"
+											src={chatImageDataUrl(entry.image)}
+											alt={entry.text || ru.room.chat.imageOpen}
+											loading="lazy"
+											decoding="async"
+											width={entry.image.width}
+											height={entry.image.height}
+										/>
+									</button>
+									{#if entry.text}
+										<div class="msg-image-caption">{entry.text}</div>
+									{/if}
+								</div>
+							{:else}
+								{@const emojiIds = animatedEmojiIds(entry)}
+								{#if emojiIds}
+									<div
+										class="msg-emoji-only {emojiSizeClass(emojiIds.length)} {own
+											? 'msg-emoji-only--out'
+											: 'msg-emoji-only--in'}"
+										data-testid="chat-emoji-message"
+									>
+										{#each emojiIds as eid, i (`${entry.id}-${i}`)}
+											<img
+												class="msg-emoji-img"
+												src={emojiSrc(eid)}
+												alt=""
+												loading="lazy"
+												decoding="async"
+												width="48"
+												height="48"
+											/>
+										{/each}
+									</div>
+								{:else}
+									<div class="msg-bubble {own ? 'msg-bubble--out' : 'msg-bubble--in'}">
+										{entry.text}
+									</div>
+								{/if}
+							{/if}
 							{#if showTime}
 								<time class="msg-time">{formatClockTime(entry.ts)}</time>
 							{/if}
@@ -302,7 +644,191 @@
 		<p class="chat-typing" data-testid="chat-typing" aria-live="polite">{typingText}</p>
 	{/if}
 
+	{#if pendingImage}
+		<div class="chat-attach-preview" data-testid="chat-image-preview">
+			<img
+				class="chat-attach-preview-img"
+				src={pendingImage.previewUrl}
+				alt={ru.room.chat.imagePreview}
+				width={pendingImage.image.width}
+				height={pendingImage.image.height}
+			/>
+			<button
+				type="button"
+				class="chat-attach-remove"
+				data-testid="chat-image-remove"
+				aria-label={ru.room.chat.removeImage}
+				title={ru.room.chat.removeImage}
+				onclick={() => setPendingImage(null)}
+			>
+				<svg
+					class="svg-icon"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M18 6 6 18" /><path d="m6 6 12 12" />
+				</svg>
+			</button>
+		</div>
+	{/if}
+
+	{#if emojiOpen}
+		<div
+			class="chat-emoji-picker"
+			id={`${uid}-emoji-picker`}
+			data-emoji-picker={uid}
+			data-testid="chat-emoji-picker"
+		>
+			<div class="chat-emoji-search-row">
+				<svg
+					class="svg-icon chat-emoji-search-icon"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+				</svg>
+				<input
+					type="search"
+					class="chat-emoji-search"
+					data-testid="chat-emoji-search"
+					value={emojiQuery}
+					oninput={handleEmojiSearchInput}
+					placeholder={ru.room.chat.emojiSearchPlaceholder}
+					aria-label={ru.room.chat.emojiSearch}
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<button
+					type="button"
+					class="chat-emoji-close"
+					aria-label={ru.room.close}
+					title={ru.room.close}
+					onclick={closeEmojiPicker}
+				>
+					<svg
+						class="svg-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M18 6 6 18" /><path d="m6 6 12 12" />
+					</svg>
+				</button>
+			</div>
+			<div class="chat-emoji-grid" onscroll={handleEmojiGridScroll}>
+				{#if emojiLoading}
+					<p class="chat-emoji-state">{ru.room.chat.emojiLoading}</p>
+				{:else if emojiLoadError}
+					<p class="chat-emoji-state">{emojiLoadError}</p>
+				{:else if visibleEmojis.length === 0}
+					<p class="chat-emoji-state">{ru.room.chat.emojiEmpty}</p>
+				{:else}
+					{#each visibleEmojis as item (item.id)}
+						{@const uni = unicodeFromEmojiId(item.id)}
+						<button
+							type="button"
+							class="chat-emoji-item"
+							data-testid="chat-emoji-option"
+							data-emoji-id={item.id}
+							title={item.id.replaceAll('_', ' ')}
+							aria-label={item.id.replaceAll('_', ' ')}
+							onclick={() => insertEmoji(item.id)}
+						>
+							{#if uni}
+								<span class="chat-emoji-char" aria-hidden="true">{uni}</span>
+							{:else}
+								<img
+									src={emojiSrc(item.id)}
+									alt=""
+									loading="lazy"
+									decoding="async"
+									width="28"
+									height="28"
+									class="chat-emoji-img"
+								/>
+							{/if}
+						</button>
+					{/each}
+				{/if}
+			</div>
+		</div>
+	{/if}
+
 	<form class="chat-form" novalidate onsubmit={send}>
+		<input
+			bind:this={fileInputEl}
+			type="file"
+			accept="image/jpeg,image/png,image/webp,image/gif"
+			class="sr-only"
+			data-testid="chat-attach-input"
+			tabindex="-1"
+			aria-hidden="true"
+			onchange={handleFileChange}
+		/>
+		<button
+			type="button"
+			class="chat-tool-btn"
+			data-testid="chat-attach"
+			aria-label={ru.room.chat.attachImage}
+			title={ru.room.chat.attachImage}
+			disabled={busy || imageBusy}
+			onclick={openFilePicker}
+		>
+			<svg
+				class="svg-icon"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path
+					d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+				/>
+			</svg>
+		</button>
+		<button
+			type="button"
+			class="chat-tool-btn {emojiOpen ? 'is-active' : ''}"
+			data-testid="chat-emoji"
+			aria-label={ru.room.chat.emoji}
+			title={ru.room.chat.emoji}
+			aria-expanded={emojiOpen}
+			aria-controls={emojiOpen ? `${uid}-emoji-picker` : undefined}
+			disabled={busy || imageBusy}
+			onclick={toggleEmojiPicker}
+		>
+			<svg
+				class="svg-icon"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<circle cx="12" cy="12" r="9" />
+				<path d="M8 14s1.5 2 4 2 4-2 4-2" />
+				<path d="M9 9h.01" /><path d="M15 9h.01" />
+			</svg>
+		</button>
 		<label class="sr-only" for={inputId}>{ru.room.chat.inputLabel}</label>
 		<input
 			id={inputId}
@@ -312,6 +838,7 @@
 			bind:value={text}
 			oninput={handleInput}
 			onblur={handleInputBlur}
+			onpaste={handlePaste}
 			placeholder={ru.room.chat.placeholder}
 			autocomplete="off"
 			maxlength={CHAT_MAX_LEN}
@@ -324,7 +851,7 @@
 			data-testid="chat-send"
 			aria-label={ru.room.chat.send}
 			title={ru.room.chat.send}
-			disabled={busy}
+			disabled={busy || imageBusy}
 		>
 			<svg
 				class="svg-icon"
@@ -353,3 +880,42 @@
 		</p>
 	{/if}
 </section>
+
+{#if lightbox}
+	<div
+		class="chat-lightbox"
+		data-testid="chat-image-lightbox"
+		role="dialog"
+		aria-modal="true"
+		aria-label={ru.room.chat.imageOpen}
+		tabindex="-1"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) closeLightbox();
+		}}
+		onkeydown={(e) => {
+			if (e.key === 'Escape') closeLightbox();
+		}}
+	>
+		<button
+			type="button"
+			class="chat-lightbox-close"
+			aria-label={ru.room.chat.imageClose}
+			title={ru.room.chat.imageClose}
+			onclick={closeLightbox}
+		>
+			<svg
+				class="svg-icon"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M18 6 6 18" /><path d="m6 6 12 12" />
+			</svg>
+		</button>
+		<img class="chat-lightbox-img" src={lightbox.src} alt={lightbox.alt} />
+	</div>
+{/if}

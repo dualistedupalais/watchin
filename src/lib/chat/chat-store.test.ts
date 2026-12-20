@@ -4,8 +4,6 @@ import {
 	CHAT_FLOOD_MAX,
 	CHAT_FLOOD_WINDOW_MS,
 	CHAT_MAX_LEN,
-	CHAT_RATE_MAX,
-	CHAT_RATE_WINDOW_MS,
 	MAX_PARTICIPANTS_DEFAULT,
 	PROTOCOL_VERSION
 } from '../protocol/constants';
@@ -73,17 +71,13 @@ describe('ChatStore', () => {
 		expect(store.messages).toHaveLength(1);
 	});
 
-	it('rate-limits sender messages to the protocol window', async () => {
-		const { store, advance } = makeStore();
+	it('does not rate-limit sender messages', async () => {
+		const { store } = makeStore();
 
-		for (let index = 0; index < CHAT_RATE_MAX; index += 1) {
+		for (let index = 0; index < 12; index += 1) {
 			await expect(store.send(`Сообщение ${index}`)).resolves.toMatchObject({ ok: true });
 		}
-		await expect(store.send('Лишнее')).resolves.toEqual({ ok: false, code: 'rate_limited' });
-		expect(store.messages).toHaveLength(CHAT_RATE_MAX);
-
-		advance(CHAT_RATE_WINDOW_MS);
-		await expect(store.send('После окна')).resolves.toMatchObject({ ok: true });
+		expect(store.messages).toHaveLength(12);
 	});
 
 	it('caps all incoming messages per window so nobody can target a nickname', () => {
@@ -156,13 +150,13 @@ describe('ChatStore', () => {
 		expect(store.messages).toHaveLength(0);
 	});
 
-	it('a failed send does not consume a rate slot', async () => {
+	it('a failed send does not block the next send', async () => {
 		let fail = true;
 		const { store } = makeStore({
 			send: () => (fail ? Promise.reject(new Error('offline')) : Promise.resolve())
 		});
 
-		for (let index = 0; index < CHAT_RATE_MAX + 1; index += 1) {
+		for (let index = 0; index < 3; index += 1) {
 			await expect(store.send(`Попытка ${index}`)).resolves.toEqual({
 				ok: false,
 				code: 'send_failed'
@@ -171,6 +165,7 @@ describe('ChatStore', () => {
 
 		fail = false;
 		await expect(store.send('Дошло')).resolves.toMatchObject({ ok: true });
+		expect(store.messages).toHaveLength(1);
 	});
 
 	it('starts empty and forgets everything on reset', async () => {
@@ -185,23 +180,18 @@ describe('ChatStore', () => {
 		expect(store.canSend).toBe(true);
 	});
 
-	it('limits parallel sends to the protocol window', async () => {
+	it('allows parallel sends without rate limiting', async () => {
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
 		const { store } = makeStore({ send: () => gate });
 
-		const pending = Array.from({ length: CHAT_RATE_MAX + 1 }, (_, index) =>
-			store.send(`сообщение ${index}`)
-		);
+		const pending = Array.from({ length: 6 }, (_, index) => store.send(`сообщение ${index}`));
 
 		release();
 		const settled = await Promise.all(pending);
-		expect(settled.filter((result) => result.ok)).toHaveLength(CHAT_RATE_MAX);
-		expect(settled.filter((result) => !result.ok && result.code === 'rate_limited')).toHaveLength(
-			1
-		);
+		expect(settled.filter((result) => result.ok)).toHaveLength(6);
 	});
 
 	it('recognises own messages by id, not by nickname', async () => {
