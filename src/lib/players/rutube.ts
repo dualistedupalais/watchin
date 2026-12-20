@@ -174,7 +174,8 @@ export class RutubePlayer implements Player {
 		} catch (error) {
 			if (this.#destroyed || signal.aborted) return;
 			if (error instanceof PlayerLoadError) {
-				this.#fail(error.code, error.message, false);
+				const recoverable = error.code === 'resolve_failed';
+				this.#fail(error.code, error.message, recoverable);
 				return;
 			}
 			this.#fail('resolve_failed', ru.player.rutubeLoadFailed, true);

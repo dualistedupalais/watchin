@@ -15,6 +15,7 @@ function isAllowedHlsUrl(value: string): boolean {
 	try {
 		const url = new URL(value);
 		if (url.protocol !== 'https:') return false;
+		if (url.username !== '' || url.password !== '' || url.port !== '') return false;
 		const host = url.hostname.toLowerCase();
 		const allowedHost =
 			host === 'rutube.ru' ||
