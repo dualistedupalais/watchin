@@ -36,6 +36,8 @@ export const ru = {
 		fileChosen: 'Файл выбран',
 		sourceIntro: 'Вставьте ссылку на ролик — он откроется в комнате.',
 		linkLabel: 'Ссылка на видео',
+		findOnYouTube: 'Найти на YouTube',
+		findOnVk: 'Найти в VK Видео',
 		openInRoom: 'Открыть в комнате',
 		nicknameLabel: 'Имя',
 		/** Name for a creator who skipped the name field (design.md §5.02). */

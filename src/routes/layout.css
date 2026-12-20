@@ -2323,6 +2323,33 @@
 	cursor: not-allowed;
 }
 
+.find-source-btn {
+	margin-inline: auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--sp-8);
+	height: 48px;
+	width: 100%;
+	max-width: 480px;
+	padding: 0 var(--sp-24);
+	border-radius: var(--r-sm);
+	border: 0;
+	background: var(--primary);
+	color: var(--primary-foreground);
+	font-size: var(--fs-14);
+	line-height: var(--lh-14);
+	font-weight: 600;
+	text-decoration: none;
+	transition: background-color var(--dur) var(--ease-out);
+}
+.find-source-btn:hover {
+	background: var(--accent-hover);
+}
+.find-source-btn:active {
+	background: var(--accent-active);
+}
+
 /* Join room (mockup 05) */
 .join-canvas {
 	min-height: 100dvh;
