@@ -59,6 +59,10 @@ export function isRutubeBlockedPayload(payload: unknown): boolean {
  */
 function resolveEndpoint(videoId: string): string {
 	const encoded = encodeURIComponent(videoId);
+	const custom: unknown = import.meta.env.PUBLIC_RUTUBE_RESOLVER_URL;
+	if (typeof custom === 'string' && custom !== '') {
+		return `${custom.replace(/\/$/, '')}/rutube-play-options?id=${encoded}`;
+	}
 	const supabaseUrl: unknown = import.meta.env.PUBLIC_SUPABASE_URL;
 	if (import.meta.env.DEV || typeof supabaseUrl !== 'string' || supabaseUrl === '') {
 		return `/api/rutube/play-options/${encoded}`;
