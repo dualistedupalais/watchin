@@ -28,7 +28,11 @@
 		emojiSrc,
 		type EmojiItem
 	} from '#lib/chat/emoji-catalog';
-	import { unicodeFromEmojiId, extractMappedEmojiIds } from '#lib/chat/emoji-map';
+	import {
+		DEFAULT_EMOJI_IDS,
+		unicodeFromEmojiId,
+		extractMappedEmojiIds
+	} from '#lib/chat/emoji-map';
 
 	interface Props {
 		chat: ChatStore;
@@ -119,7 +123,14 @@
 		host_changed: ru.room.chat.system.hostChanged
 	};
 
-	const filteredEmojis = $derived(emojiItems ? filterEmojis(emojiItems, emojiQuery) : []);
+	const defaultEmojiItems: EmojiItem[] = DEFAULT_EMOJI_IDS.map((id) => ({
+		id,
+		file: `${id}.avif`,
+		kw: []
+	}));
+	const filteredEmojis = $derived(
+		emojiQuery.trim() ? (emojiItems ? filterEmojis(emojiItems, emojiQuery) : []) : defaultEmojiItems
+	);
 	const visibleEmojis = $derived(filteredEmojis.slice(0, emojiVisibleCount));
 
 	function isNearBottom(el: HTMLElement): boolean {
@@ -304,7 +315,7 @@
 		emojiOpen = !emojiOpen;
 		if (emojiOpen) {
 			emojiVisibleCount = 120;
-			void ensureEmojiCatalog();
+			if (emojiQuery.trim()) void ensureEmojiCatalog();
 		}
 	}
 
@@ -315,6 +326,7 @@
 	function handleEmojiSearchInput(event: Event): void {
 		emojiQuery = (event.currentTarget as HTMLInputElement).value;
 		emojiVisibleCount = 120;
+		if (emojiQuery.trim()) void ensureEmojiCatalog();
 	}
 
 	function handleEmojiGridScroll(event: Event): void {
