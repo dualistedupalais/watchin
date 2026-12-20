@@ -1,4 +1,4 @@
-export type PlayerPlatformKind = 'local_mp4' | 'youtube' | 'vk';
+export type PlayerPlatformKind = 'local_mp4' | 'youtube' | 'vk' | 'rutube';
 
 /** IOS-1 platform fullscreen/PiP contract. */
 export type PlayerPlatformCapabilities = {
@@ -6,7 +6,7 @@ export type PlayerPlatformCapabilities = {
 	canPip: boolean;
 	fullscreenMode: 'native' | 'css' | 'none';
 	pipMode: 'native' | 'none';
-	reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'no-video-element';
+	reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'rutube-embed' | 'no-video-element';
 };
 
 /** Roadmap name alias (distinct from sync PlayerCapabilities in ports/player.ts). */
@@ -92,7 +92,7 @@ export function getPlatformCapabilities(
 ): PlayerPlatformCapabilities {
 	const isIOS = detectIOS(env);
 
-	if (kind === 'local_mp4') {
+	if (kind === 'local_mp4' || kind === 'rutube') {
 		if (!videoEl) {
 			return {
 				canNativeFullscreen: false,
@@ -104,8 +104,9 @@ export function getPlatformCapabilities(
 		}
 		const canNativeFullscreen = canNativeVideoFullscreen(videoEl, env);
 		const canPip = canVideoPip(videoEl, env);
-		// iOS local video must use native fullscreen (webkitEnterFullscreen / requestFullscreen),
-		// never CSS stage pseudo-fullscreen. Desktop/Android keep CSS stage fullscreen for overlays.
+		// iOS local/rutube native video must use native fullscreen
+		// (webkitEnterFullscreen / requestFullscreen), never CSS stage pseudo-fullscreen.
+		// Desktop/Android keep CSS stage fullscreen for overlays.
 		const fullscreenMode = isIOS ? (canNativeFullscreen ? 'native' : 'none') : 'css';
 		return {
 			canNativeFullscreen,
@@ -117,13 +118,15 @@ export function getPlatformCapabilities(
 
 	// YouTube/VK are iframe embeds: no safe cross-origin native fullscreen/PiP control on iOS.
 	// CSS pseudo-fullscreen is still safe because it only affects our container, not the iframe.
+	const embedReason: PlayerPlatformCapabilities['reason'] =
+		kind === 'youtube' ? 'youtube-embed' : kind === 'vk' ? 'vk-embed' : 'rutube-embed';
 	if (isIOS) {
 		return {
 			canNativeFullscreen: false,
 			canPip: false,
 			fullscreenMode: 'css',
 			pipMode: 'none',
-			reason: kind === 'youtube' ? 'youtube-embed' : 'vk-embed'
+			reason: embedReason
 		};
 	}
 
@@ -133,7 +136,7 @@ export function getPlatformCapabilities(
 		canPip: false,
 		fullscreenMode: 'css',
 		pipMode: 'none',
-		reason: kind === 'youtube' ? 'youtube-embed' : 'vk-embed'
+		reason: embedReason
 	};
 }
 

@@ -68,6 +68,10 @@ export const videoSourceSchema = z.discriminatedUnion('type', [
 			.optional()
 	}),
 	z.strictObject({
+		type: z.literal('rutube'),
+		videoId: z.string().regex(/^[0-9a-f]{32}$/)
+	}),
+	z.strictObject({
 		type: z.literal('local_mp4'),
 		fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
 		// The server caps the whole source JSON at 1 KB, so a name of 255 four-byte

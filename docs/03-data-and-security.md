@@ -156,6 +156,7 @@ create policy "room members write live" on realtime.messages
 | `youtube.videoId` | `^[A-Za-z0-9_-]{11}$` |
 | `vk.ownerId` / `vk.videoId` | `^-?[0-9]{1,20}$` / `^[0-9]{1,20}$` |
 | `vk.hash` (опц.) | `^[A-Za-z0-9]{6,64}$` |
+| `rutube.videoId` | `^[0-9a-f]{32}$` |
 | `local_mp4.fingerprint` | `^[0-9a-f]{64}$` |
 | `local_mp4.name` | ≤ 255 символов |
 | `local_mp4.size` | целое, `0 < size ≤ 2^40` |

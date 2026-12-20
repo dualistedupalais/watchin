@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVkUrl, parseYouTubeUrl, toVideoSource } from './parse-url';
+import { parseRutubeUrl, parseVkUrl, parseYouTubeUrl, toVideoSource } from './parse-url';
 
 describe('parseYouTubeUrl', () => {
 	it.each([
@@ -98,6 +98,77 @@ describe('parseVkUrl', () => {
 	});
 });
 
+describe('parseRutubeUrl', () => {
+	it.each([
+		[
+			'https://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://www.rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://m.rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'http://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://rutube.ru/play/embed/576b517cd87f3f0ea2ae3eb552761ebb',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://rutube.ru/play/embed/576b517cd87f3f0ea2ae3eb552761ebb/',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://rutube.ru/embed/576b517cd87f3f0ea2ae3eb552761ebb',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		[
+			'https://rutube.ru/video/576B517CD87F3F0EA2AE3EB552761EBB/',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		],
+		['576b517cd87f3f0ea2ae3eb552761ebb', '576b517cd87f3f0ea2ae3eb552761ebb'],
+		[
+			'  https://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/?r=plwd  ',
+			'576b517cd87f3f0ea2ae3eb552761ebb'
+		]
+	])('accepts %s', (input, videoId) => {
+		expect(parseRutubeUrl(input)).toEqual({ ok: true, value: { videoId } });
+	});
+
+	it.each([
+		['', 'empty'],
+		['   ', 'empty'],
+		['javascript:alert(1)', 'unsupported_url'],
+		['ftp://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/', 'unsupported_url'],
+		['https://rutube.ru:8443/video/576b517cd87f3f0ea2ae3eb552761ebb/', 'unsupported_url'],
+		['https://user@rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/', 'unsupported_url'],
+		['https://rutube.com/video/576b517cd87f3f0ea2ae3eb552761ebb/', 'unsupported_host'],
+		['https://evil.test/video/576b517cd87f3f0ea2ae3eb552761ebb/', 'unsupported_host'],
+		[
+			'https://rutube.ru/video/private/576b517cd87f3f0ea2ae3eb552761ebb/?p=secret',
+			'unsupported_url'
+		],
+		['https://rutube.ru/shorts/576b517cd87f3f0ea2ae3eb552761ebb/', 'unsupported_url'],
+		['https://rutube.ru/video/abc/', 'invalid_id'],
+		['https://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebg/', 'invalid_id'],
+		['https://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/extra', 'invalid_id'],
+		['https://rutube.ru/feeds/main/', 'invalid_id'],
+		[`https://rutube.ru/video/${'a'.repeat(2100)}/`, 'too_long']
+	])('rejects %s with %s', (input, code) => {
+		expect(parseRutubeUrl(input)).toEqual({ ok: false, code });
+	});
+});
+
 describe('toVideoSource', () => {
 	it.each([
 		['youtube', 'https://youtu.be/dQw4w9WgXcQ', { type: 'youtube', videoId: 'dQw4w9WgXcQ' }],
@@ -106,7 +177,12 @@ describe('toVideoSource', () => {
 			'https://vk.com/video-22822305_456241864_abcDEF12',
 			{ type: 'vk', ownerId: '-22822305', videoId: '456241864', hash: 'abcDEF12' }
 		],
-		['vk', 'https://vk.com/video-1_2', { type: 'vk', ownerId: '-1', videoId: '2' }]
+		['vk', 'https://vk.com/video-1_2', { type: 'vk', ownerId: '-1', videoId: '2' }],
+		[
+			'rutube',
+			'https://rutube.ru/video/576b517cd87f3f0ea2ae3eb552761ebb/',
+			{ type: 'rutube', videoId: '576b517cd87f3f0ea2ae3eb552761ebb' }
+		]
 	] as const)('maps a valid %s link', (kind, input, expected) => {
 		expect(toVideoSource(kind, input)).toEqual(expected);
 	});
@@ -115,7 +191,9 @@ describe('toVideoSource', () => {
 		['youtube', 'https://youtube.com/watch?v=short'],
 		['youtube', 'not a url'],
 		['vk', 'https://vk.com/wall-1_2'],
-		['vk', 'not a url']
+		['vk', 'not a url'],
+		['rutube', 'https://rutube.ru/video/private/576b517cd87f3f0ea2ae3eb552761ebb/?p=secret'],
+		['rutube', 'not a url']
 	] as const)('returns null for an invalid %s link', (kind, input) => {
 		expect(toVideoSource(kind, input)).toBeNull();
 	});
