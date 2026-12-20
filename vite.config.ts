@@ -68,8 +68,8 @@ export default defineConfig(({ mode }) => {
 							'https://vk.ru'
 						],
 						'connect-src': connectSrc,
-						'img-src': ['self', 'data:', 'blob:', 'https://i.ytimg.com', 'https://*.rtbcdn.ru'],
-						'media-src': ['self', 'blob:', 'https://*.rutube.ru', 'https://*.rtbcdn.ru'],
+						'img-src': ['self', 'data:', 'blob:', 'https://i.ytimg.com'],
+						'media-src': ['self', 'blob:'],
 						'style-src': ['self', 'unsafe-inline'],
 						'object-src': ['none'],
 						'base-uri': ['self'],
@@ -78,30 +78,6 @@ export default defineConfig(({ mode }) => {
 				}
 			})
 		],
-		server: {
-			proxy: {
-				'/api/rutube/play-options': {
-					target: 'https://rutube.ru',
-					changeOrigin: true,
-					rewrite: (path) => {
-						const id = path.replace(/^\/api\/rutube\/play-options\//, '').replace(/\/$/, '');
-						return `/api/play/options/${id}/?no_404=true`;
-					}
-				}
-			}
-		},
-		preview: {
-			proxy: {
-				'/api/rutube/play-options': {
-					target: 'https://rutube.ru',
-					changeOrigin: true,
-					rewrite: (path) => {
-						const id = path.replace(/^\/api\/rutube\/play-options\//, '').replace(/\/$/, '');
-						return `/api/play/options/${id}/?no_404=true`;
-					}
-				}
-			}
-		},
 		test: {
 			expect: { requireAssertions: true },
 			projects: [

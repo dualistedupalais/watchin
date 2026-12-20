@@ -38,7 +38,7 @@
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { TabLock, type TabLockState } from '#lib/rooms/tab-lock';
 	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
-	import { isRutubeEnabled, isVkEnabled } from '#lib/players/flags';
+	import { isVkEnabled } from '#lib/players/flags';
 	import { toVideoSource } from '#lib/players/parse-url';
 	import { fetchYouTubeTitle } from '#lib/players/youtube-title';
 	import type { VideoSource } from '#lib/protocol/schemas';
@@ -79,7 +79,7 @@
 	let panelOpen = $state(false);
 	let participantsOpen = $state(false);
 	let addVideoOpen = $state(false);
-	let queueSource = $state<'youtube' | 'vk' | 'rutube' | 'file' | null>(null);
+	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
 	let queueError = $state<string | null>(null);
 	let dragQueueIndex = $state<number | null>(null);
@@ -93,7 +93,6 @@
 	/** Set by `RoomMedia`; the queue publishes sources through the same controller. */
 	let mediaController = $state.raw<RoomMediaController | null>(null);
 	const vkEnabled = isVkEnabled();
-	const rutubeEnabled = isRutubeEnabled();
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
 	/** Opt-in diagnostics only; the panel itself repeats the check (docs/06-deployment.md §6). */
@@ -113,7 +112,6 @@
 		if (!source) return ru.player.noSource;
 		if (source.type === 'youtube') return ru.room.sourceNames.youtube;
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
-		if (source.type === 'rutube') return ru.room.sourceNames.rutube;
 		return ru.room.sourceNames.localMp4;
 	});
 	const queue = $derived(session?.roomState?.queue ?? []);
@@ -147,7 +145,6 @@
 			return source.name.trim() === '' ? ru.room.sourceNames.localMp4 : source.name;
 		}
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
-		if (source.type === 'rutube') return ru.room.sourceNames.rutube;
 		return youtubeTitles[source.videoId] ?? ru.room.sourceNames.youtube;
 	}
 
@@ -334,7 +331,7 @@
 		toast(ru.room.closeRoomFailed, { id: 'close_room_failed', duration: NOTICE_TOAST_DURATION_MS });
 	}
 
-	function openQueueSource(kind: 'youtube' | 'vk' | 'rutube' | 'file'): void {
+	function openQueueSource(kind: 'youtube' | 'vk' | 'file'): void {
 		queueSource = kind;
 		queueError = null;
 		queueUrl = '';
@@ -480,7 +477,7 @@
 		dragOverQueueIndex = null;
 	}
 
-	async function addQueueLink(kind: 'youtube' | 'vk' | 'rutube'): Promise<void> {
+	async function addQueueLink(kind: 'youtube' | 'vk'): Promise<void> {
 		const source = toVideoSource(kind, queueUrl.trim());
 		if (source === null) {
 			queueError = ru.player.urlInvalid;
@@ -1150,15 +1147,6 @@
 									<button
 										type="button"
 										class="watchin-source-card-panel"
-										data-testid="queue-source-rutube"
-										disabled={!rutubeEnabled}
-										onclick={() => openQueueSource('rutube')}
-									>
-										<span class="src-title">{ru.room.sources.rutube.title}</span>
-									</button>
-									<button
-										type="button"
-										class="watchin-source-card-panel"
 										data-testid="queue-source-file"
 										onclick={() => openQueueSource('file')}
 									>
@@ -1171,11 +1159,7 @@
 									novalidate
 									onsubmit={(event) => {
 										event.preventDefault();
-										if (
-											queueSource === 'youtube' ||
-											queueSource === 'vk' ||
-											queueSource === 'rutube'
-										)
+										if (queueSource === 'youtube' || queueSource === 'vk')
 											void addQueueLink(queueSource);
 									}}
 								>

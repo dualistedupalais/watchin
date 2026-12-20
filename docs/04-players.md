@@ -50,17 +50,17 @@ interface Player {
 
 ## 2. Матрица возможностей
 
-| | Локальный MP4 | YouTube | VK Видео | Rutube (native HLS) |
-|---|---|---|---|---|
-| Основа | Video.js 10 + `<video>` | Video.js 10 `<youtube-video>` + `@videojs/youtube-video` (если не хватает API — адаптер на IFrame API, решение зафиксировать в документации) | iframe + VK JS API (свой адаптер) | `<video>` + native HLS; `m3u8` получается через same-origin resolver `/api/rutube/play-options/:id` (Vercel rewrite → `rutube.ru/api/play/options`) |
-| `softRate` | да | **нет** как sync policy, хотя API `setPlaybackRate` есть | **нет** | да |
-| `timePrecisionSec` | ~0.01 | ~0.01 | **1** (целые секунды) | ~0.01 |
-| `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) | да (свои контролы) |
-| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет события**: нативный seek определяется по скачку `timeupdate` от ожидаемой позиции (порог 3 с) | да (`seeked`) |
-| Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) | нет (прямой media-поток; зависит от выдачи Rutube) |
-| Автозапуск | ограничения браузера | ограничения браузера; если после `play()` нет `play`/`playing` за таймаут — recoverable-сигнал `autoplay_blocked` (пакет 10.8.0 не отдаёт `onAutoplayBlocked` наружу) | ограничения браузера | ограничения браузера (`NotAllowedError`/autoplay policy) |
-| Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с | ≤ 0.5 с |
-| Флаг | — | — | `PUBLIC_FEATURE_VK` | `PUBLIC_FEATURE_RUTUBE` (по умолчанию включён; `0` выключает) |
+| | Локальный MP4 | YouTube | VK Видео |
+|---|---|---|---|
+| Основа | Video.js 10 + `<video>` | Video.js 10 `<youtube-video>` + `@videojs/youtube-video` (если не хватает API — адаптер на IFrame API, решение зафиксировать в документации) | iframe + VK JS API (свой адаптер) |
+| `softRate` | да | **нет** как sync policy, хотя API `setPlaybackRate` есть | **нет** |
+| `timePrecisionSec` | ~0.01 | ~0.01 | **1** (целые секунды) |
+| `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
+| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет события**: нативный seek определяется по скачку `timeupdate` от ожидаемой позиции (порог 3 с) |
+| Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) |
+| Автозапуск | ограничения браузера | ограничения браузера; если после `play()` нет `play`/`playing` за таймаут — recoverable-сигнал `autoplay_blocked` (пакет 10.8.0 не отдаёт `onAutoplayBlocked` наружу) | ограничения браузера |
+| Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с |
+| Флаг | — | — | `PUBLIC_FEATURE_VK` |
 
 ## 3. Локальный MP4
 
@@ -126,19 +126,9 @@ interface Player {
 - **Ошибки:** таймаут инициализации ≈ 10 с (покрывает и зависшую загрузку `videoplayer.js`) → `init_timeout` с подсказкой про Firefox/Safari и защиту от трекинга; ошибка загрузки скрипта → `vk_script_failed`; ошибка инициализации виджета (`VideoPlayer()`, подписка на события) → `vk_init_failed` (recoverable, не выдаётся за сетевую); прямая трансляция (нет конечной duration) → `live_unsupported`; ошибка виджета → `vk_playback_error` (recoverable).
 - **Флаг:** при `PUBLIC_FEATURE_VK != "1"` фабрика отклоняет VK с `PlayerFeatureDisabledError` (`vk_feature_disabled`); UI не должен предлагать источник. Серверная Zod-валидация VK-источника включена всегда.
 
-## 5.1 Rutube (native HLS)
-
-- Парсер `parseRutubeUrl(input)` принимает публичные ссылки `rutube.ru/video/<id>/`, `rutube.ru/play/embed/<id>/`, `rutube.ru/embed/<id>/` (домены `rutube.ru`, `www`, `m`) и голый 32-hex ID. Результат — `{ videoId }` (lowercase hex). Query-параметры отбрасываются. Приватные ссылки (`/video/private/...`, `?p=`) и Shorts (`/shorts/...`) в v1 отклоняются. Сырые строки дальше парсера не идут.
-- Источник протокола: `{ type: 'rutube', videoId }`, где `videoId` — `^[0-9a-f]{32}$` (валидируется Zod и `sanitized_video_source`).
-- Адаптер `RutubePlayer` (`src/lib/players/rutube.ts`) нативный: резолвит HLS через same-origin `/api/rutube/play-options/:videoId` (Vercel rewrite; в dev/preview — Vite proxy), читает `video_balancer.m3u8` (fallback `default`), проверяет HTTPS + host `*.rutube.ru`/`*.rtbcdn.ru` + `.m3u8`, затем проигрывает в обычном `<video>` (native HLS). Iframe и postMessage не используются.
-- `live_streams.has_live === true` → `live_unsupported`.
-- Ошибки: таймаут/сбой резолва → `resolve_failed` (recoverable), нет валидного баланса → `unavailable`, таймаут загрузки media → `load_timeout`, media error — стандартный `media_error_*`.
-- CSP: `media-src` должен разрешать `https://*.rutube.ru` и `https://*.rtbcdn.ru` (манифест/сегменты HLS); `connect-src` для резолва достаточно `self`.
-- Флаг: `PUBLIC_FEATURE_RUTUBE` (по умолчанию включён; `0` выключает создание адаптера в фабрике). Серверная валидация source включена всегда.
-
 ## 6. Фабрика и тестовый режим
 
-`createPlayer(source)` (`players/factory.ts`) выбирает адаптер по `source.type`. Фабрика асинхронная: `youtube`/`vk`/`rutube` при `PUBLIC_E2E=1` подгружают `FakePlayer` динамическим импортом (для этой ветки обязателен `options.clock`), поэтому production-бандл не содержит тестовых двойников; вне этого режима `youtube` создаёт реальный `YouTubePlayer` (`<youtube-video>`), `vk` — `VkPlayer` при `PUBLIC_FEATURE_VK=1`, а `rutube` — нативный `RutubePlayer` (HLS в `<video>`) при `PUBLIC_FEATURE_RUTUBE != '0'` (по умолчанию включён); при выключенном флаге — `PlayerFeatureDisabledError`. `local_mp4` остаётся реальным `<video>` внутри `<media-container>` внутри `<video-player>` Video.js 10 (контейнер нужен feature-модулю контролов, даже когда нативные контролы скрыты). DOM-адаптер создаёт корневой элемент сам и принимает необязательный `host` для монтирования; порт `Player` остаётся DOM-независимым, поэтому `element` публикует конкретный `VideoJsLocalPlayer`, а композиция UI (T4.2) типизирует DOM-адаптер явно. `FakePlayer` реализует контракт полностью (управляемое время, статусы, ошибки, эмуляция рекламы/буферизации) и используется в unit-тестах `SyncEngine`. Все адаптеры проходят общий набор `src/lib/testing/player-contract.ts`.
+`createPlayer(source)` (`players/factory.ts`) выбирает адаптер по `source.type`. Фабрика асинхронная: `youtube`/`vk` при `PUBLIC_E2E=1` подгружают `FakePlayer` динамическим импортом (для этой ветки обязателен `options.clock`), поэтому production-бандл не содержит тестовых двойников; вне этого режима `youtube` создаёт реальный `YouTubePlayer` (`<youtube-video>`), а `vk` — `VkPlayer`, если `PUBLIC_FEATURE_VK=1`, иначе `PlayerFeatureDisabledError`. `local_mp4` остаётся реальным `<video>` внутри `<media-container>` внутри `<video-player>` Video.js 10 (контейнер нужен feature-модулю контролов, даже когда нативные контролы скрыты). DOM-адаптер создаёт корневой элемент сам и принимает необязательный `host` для монтирования; порт `Player` остаётся DOM-независимым, поэтому `element` публикует конкретный `VideoJsLocalPlayer`, а композиция UI (T4.2) типизирует DOM-адаптер явно. `FakePlayer` реализует контракт полностью (управляемое время, статусы, ошибки, эмуляция рекламы/буферизации) и используется в unit-тестах `SyncEngine`. Все адаптеры проходят общий набор `src/lib/testing/player-contract.ts`.
 
 ## 7. Автозапуск и жест пользователя
 

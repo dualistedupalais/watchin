@@ -246,8 +246,8 @@ describe('roomStateSchema', () => {
 			roomStateSchema.safeParse({ ...validState, queue: [{ type: 'youtube', videoId: 'bad' }] })
 				.success
 		).toBe(false);
-		expect(stateEventSchema.safeParse({ v: 3, state: validState }).success).toBe(true);
-		expect(stateEventSchema.safeParse({ v: 3, state: validState, extra: true }).success).toBe(
+		expect(stateEventSchema.safeParse({ v: 2, state: validState }).success).toBe(true);
+		expect(stateEventSchema.safeParse({ v: 2, state: validState, extra: true }).success).toBe(
 			false
 		);
 	});
@@ -310,7 +310,7 @@ describe('roomCommandSchema', () => {
 describe('presenceMetaSchema and chatEventSchema', () => {
 	it('accepts presence metadata and rejects oversized or control-character nicknames', () => {
 		const presence = {
-			v: 3,
+			v: 2,
 			nickname: 'Аня',
 			joinedAtMs: 1_700_000_000_000,
 			fileStatus: 'ready',
@@ -346,7 +346,7 @@ describe('presenceMetaSchema and chatEventSchema', () => {
 
 	it('enforces chat length and structure', () => {
 		const chat = {
-			v: 3,
+			v: 2,
 			id: '00000000-0000-4000-8000-000000000003',
 			nickname: 'Аня',
 			text: 'x'.repeat(500),

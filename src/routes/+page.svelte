@@ -55,7 +55,6 @@
 		if (!source) return ru.home.recentLabel;
 		if (source.type === 'youtube') return ru.room.sourceNames.youtube;
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
-		if (source.type === 'rutube') return ru.room.sourceNames.rutube;
 		return ru.room.sourceNames.localMp4Label;
 	}
 
@@ -147,7 +146,6 @@
 			return source.name.trim() === '' ? ru.room.sourceNames.localMp4 : source.name;
 		}
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
-		if (source.type === 'rutube') return ru.room.sourceNames.rutube;
 		return cached?.lastSourceTitle ?? ru.room.sourceNames.youtube;
 	}
 
