@@ -29,7 +29,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.waitForURL((url) => /^\/r\/(?:\d{4}|[0-9a-f]{32})$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 		timeout: ONLINE_TIMEOUT
 	});
 	return new URL(page.url()).pathname;
@@ -39,7 +39,7 @@ async function joinRoom(page: Page, path: string, nickname: string): Promise<voi
 	await page.goto(path);
 	await page.getByTestId('join-nickname-input').fill(nickname);
 	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 		timeout: ONLINE_TIMEOUT
 	});
 }
@@ -147,7 +147,7 @@ test.describe('shared room queue', () => {
 				await joinInput.fill('Хозяин');
 				await host.page.getByTestId('join-submit').click();
 			}
-			await expect(status).toHaveText('В сети', {
+			await expect(status).toHaveText(/\d+\/\d+ в сети/, {
 				timeout: ONLINE_TIMEOUT
 			});
 			await expect(host.page.getByTestId('join-nickname-input')).toHaveCount(0);

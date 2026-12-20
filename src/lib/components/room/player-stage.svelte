@@ -94,7 +94,14 @@
 		// Show toast for incoming messages.
 		for (const entry of fresh) {
 			if (chatToasts.some((t) => t.id === entry.id)) continue;
-			chatToasts = [...chatToasts, { id: entry.id, text: entry.text }].slice(-CHAT_TOAST_MAX);
+			const next = [...chatToasts, { id: entry.id, text: entry.text }];
+			const evicted = next.slice(0, Math.max(0, next.length - CHAT_TOAST_MAX));
+			for (const old of evicted) {
+				const t = chatToastTimers.get(old.id);
+				if (t) clearTimeout(t);
+				chatToastTimers.delete(old.id);
+			}
+			chatToasts = next.slice(-CHAT_TOAST_MAX);
 			const timer = setTimeout(() => {
 				chatToasts = chatToasts.filter((t) => t.id !== entry.id);
 				chatToastTimers.delete(entry.id);

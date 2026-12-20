@@ -726,12 +726,10 @@
 						<span class="hdr-meta-src" data-testid="room-source-name">{sourceLabel}</span>
 						<span aria-hidden="true">·</span>
 					{/if}
-					<span>{roomCount} {ru.room.inRoom}</span>
-					<span aria-hidden="true">·</span>
 					<span class="hdr-status" data-testid="room-status" role="status" aria-live="polite">
 						{status === 'reconnecting'
 							? ru.room.status.reconnecting
-							: `${onlineCount} ${ru.room.online}`}
+							: `${onlineCount}/${roomCount} ${ru.room.online}`}
 					</span>
 				</span>
 			</button>

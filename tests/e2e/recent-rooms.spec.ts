@@ -21,7 +21,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 		timeout: ONLINE_TIMEOUT
 	});
 	const match = /\/r\/((?:\d{4}|[0-9a-f]{32}))$/.exec(page.url());
@@ -33,7 +33,7 @@ async function joinRoom(page: Page, path: string, nickname: string): Promise<voi
 	await page.goto(path);
 	await page.getByTestId('join-nickname-input').fill(nickname);
 	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 		timeout: ONLINE_TIMEOUT
 	});
 }
@@ -70,7 +70,7 @@ test.describe('recent rooms', () => {
 				await joinInput.fill('Хозяин');
 				await host.page.getByTestId('join-submit').click();
 			}
-			await expect(status).toHaveText('В сети', { timeout: ONLINE_TIMEOUT });
+			await expect(status).toHaveText(/\d+\/\d+ в сети/, { timeout: ONLINE_TIMEOUT });
 			await expect(host.page.getByTestId('join-nickname-input')).toHaveCount(0);
 		} finally {
 			await host.context.close();
@@ -91,7 +91,7 @@ test.describe('recent rooms', () => {
 			).toBeVisible();
 
 			await guest.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`).click();
-			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
+			await expect(guest.page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 				timeout: ONLINE_TIMEOUT
 			});
 			await expect(guest.page.getByTestId('join-nickname-input')).toHaveCount(0);
