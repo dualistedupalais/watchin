@@ -154,6 +154,7 @@
 
 	function handleInput(): void {
 		error = null;
+		emojiInsertPos = null;
 		const hasText = text.trim().length > 0;
 		clearTypingTimer();
 		if (hasText) {
@@ -338,6 +339,8 @@
 		}
 	}
 
+	let emojiInsertPos: number | null = null;
+
 	function insertEmoji(emojiId: string): void {
 		const unicode = unicodeFromEmojiId(emojiId);
 		if (!unicode) {
@@ -345,19 +348,24 @@
 			return;
 		}
 		const input = inputEl;
-		if (input) {
-			const start = input.selectionStart ?? text.length;
-			const end = input.selectionEnd ?? text.length;
-			text = text.slice(0, start) + unicode + text.slice(end);
+		const isCoarse =
+			typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+		const start = isCoarse
+			? (emojiInsertPos ?? input?.selectionStart ?? text.length)
+			: (input?.selectionStart ?? text.length);
+		const end = isCoarse
+			? (emojiInsertPos ?? input?.selectionEnd ?? text.length)
+			: (input?.selectionEnd ?? text.length);
+		text = text.slice(0, start) + unicode + text.slice(end);
+		const pos = start + unicode.length;
+		if (input && !isCoarse) {
 			requestAnimationFrame(() => {
 				input.focus({ preventScroll: true });
-				const pos = start + unicode.length;
 				input.setSelectionRange(pos, pos);
 			});
-		} else {
-			text += unicode;
 		}
 		handleInput();
+		emojiInsertPos = pos;
 	}
 
 	async function sendEmojiSticker(emojiId: string): Promise<void> {
@@ -750,7 +758,6 @@
 					<p class="chat-emoji-state">{ru.room.chat.emojiEmpty}</p>
 				{:else}
 					{#each visibleEmojis as item (item.id)}
-						{@const uni = unicodeFromEmojiId(item.id)}
 						<button
 							type="button"
 							class="chat-emoji-item"
@@ -758,21 +765,18 @@
 							data-emoji-id={item.id}
 							title={item.id.replaceAll('_', ' ')}
 							aria-label={item.id.replaceAll('_', ' ')}
+							onmousedown={(e) => e.preventDefault()}
 							onclick={() => insertEmoji(item.id)}
 						>
-							{#if uni}
-								<span class="chat-emoji-char" aria-hidden="true">{uni}</span>
-							{:else}
-								<img
-									src={emojiSrc(item.id)}
-									alt=""
-									loading="lazy"
-									decoding="async"
-									width="28"
-									height="28"
-									class="chat-emoji-img"
-								/>
-							{/if}
+							<img
+								src={emojiSrc(item.id)}
+								alt=""
+								loading="lazy"
+								decoding="async"
+								width="28"
+								height="28"
+								class="chat-emoji-img"
+							/>
 						</button>
 					{/each}
 				{/if}
