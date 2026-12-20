@@ -182,6 +182,10 @@ export class TabLock {
 	release(): void {
 		this.#closed = true;
 		this.#resolveReply(null, null);
+		if (this.#pendingTimer !== null) {
+			clearTimeout(this.#pendingTimer);
+			this.#pendingTimer = null;
+		}
 		for (const wake of [...this.#wakeups]) wake();
 		this.#stopHeartbeat();
 		this.#clearEntry();

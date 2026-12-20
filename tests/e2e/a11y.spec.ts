@@ -16,14 +16,16 @@ async function createRoom(page: Page, nickname: string): Promise<void> {
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 		timeout: ONLINE_TIMEOUT
 	});
 }
 
 /** Waits for the source picked on the "New room" screen to reach the player. */
 async function publishSource(page: Page): Promise<void> {
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', { timeout: ONLINE_TIMEOUT });
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
+		timeout: ONLINE_TIMEOUT
+	});
 }
 
 async function horizontalOverflow(page: Page): Promise<number> {

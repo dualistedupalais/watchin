@@ -539,7 +539,8 @@ export class SupabaseTransport implements Transport {
 				nickname: raw.nickname,
 				joinedAtMs: raw.joinedAtMs,
 				fileStatus: raw.fileStatus,
-				playerStatus: raw.playerStatus
+				playerStatus: raw.playerStatus,
+				...(typeof raw.typing === 'boolean' ? { typing: raw.typing } : {})
 			});
 			if (!parsed.ok) {
 				this.#dropOnce(`presence:${parsed.code}`, parsed.code);
@@ -607,6 +608,7 @@ export class SupabaseTransport implements Transport {
 			this.#lastPresence.joinedAtMs === meta.joinedAtMs &&
 			this.#lastPresence.fileStatus === meta.fileStatus &&
 			this.#lastPresence.playerStatus === meta.playerStatus &&
+			(this.#lastPresence.typing ?? false) === (meta.typing ?? false) &&
 			this.#lastPresence.v === meta.v
 		);
 	}

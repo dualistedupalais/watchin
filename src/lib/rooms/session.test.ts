@@ -536,7 +536,12 @@ describe('RoomSession (FakeTransport)', () => {
 		const { hostTransport, hostRoom, session } = await joinedGuestSession(onError);
 		const engine = session.engine;
 		if (!engine) throw new Error('engine missing');
-		vi.spyOn(engine, 'applyState').mockRejectedValue(new Error('player disposed'));
+		// The snapshot poll may catch the engine up after the failed background apply;
+		// fail only that first apply to keep the test focused on the background path.
+		const originalApply = engine.applyState.bind(engine);
+		const apply = vi.spyOn(engine, 'applyState');
+		apply.mockImplementationOnce(() => Promise.reject(new Error('player disposed')));
+		apply.mockImplementation(originalApply);
 
 		const hostResult = await hostTransport.applyCommand(hostRoom.roomId, 0, {
 			type: 'pause',
@@ -863,8 +868,10 @@ describe('RoomSession (FakeTransport)', () => {
 		const { hostRoom, hostTransport, session } = await joinedGuestSession();
 		const systems = () =>
 			session.chat.entries.flatMap((entry) => (entry.kind === 'system' ? [entry] : []));
-		// Entry seeded the roster silently: the guest is alone and sees no history.
-		expect(systems()).toHaveLength(0);
+		// Entry seeds the roster silently; only the explicit self-join notice is present.
+		const baseline = systems().length;
+		expect(baseline).toBe(1);
+		expect(systems()[0]).toMatchObject({ event: 'joined', nickname: 'Guest' });
 
 		await hostTransport.connect(hostRoom.roomId);
 		await hostTransport.trackPresence({
@@ -886,12 +893,12 @@ describe('RoomSession (FakeTransport)', () => {
 		await flushMicrotasks();
 
 		// Presence-only flaps must not create join/leave system messages.
-		expect(systems()).toHaveLength(0);
+		expect(systems()).toHaveLength(baseline);
 
 		await hostTransport.disconnect();
 		await flushMicrotasks();
 
-		expect(systems()).toHaveLength(0);
+		expect(systems()).toHaveLength(baseline);
 		// System notices never count as wire messages.
 		expect(session.chat.messages).toHaveLength(0);
 		session.destroy();

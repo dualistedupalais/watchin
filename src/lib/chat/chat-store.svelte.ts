@@ -3,6 +3,8 @@ import {
 	CHAT_FLOOD_MAX,
 	CHAT_FLOOD_WINDOW_MS,
 	CHAT_MAX_LEN,
+	CHAT_RATE_MAX,
+	CHAT_RATE_WINDOW_MS,
 	MAX_PARTICIPANTS_DEFAULT,
 	PROTOCOL_VERSION
 } from '../protocol/constants';
@@ -144,6 +146,8 @@ export class ChatStore {
 		if (!trimmed) return { ok: false, code: 'empty' };
 		if (trimmed.length > CHAT_MAX_LEN) return { ok: false, code: 'too_long' };
 		const now = this.#now();
+		this.#sentAt = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
+		if (this.#sentAt.length >= CHAT_RATE_MAX) return { ok: false, code: 'rate_limited' };
 
 		const parsed = parseChatEvent({
 			v: PROTOCOL_VERSION,
@@ -154,12 +158,18 @@ export class ChatStore {
 		});
 		if (!parsed.ok) return { ok: false, code: 'too_long' };
 
+		// Reserve the slot before awaiting transport so parallel sends cannot bypass the limit.
+		// A failed send rolls the reservation back.
+		this.#sentAt = [...this.#sentAt, now];
 		try {
 			await this.#send(parsed.value);
 		} catch {
+			const index = this.#sentAt.lastIndexOf(now);
+			if (index !== -1) {
+				this.#sentAt = [...this.#sentAt.slice(0, index), ...this.#sentAt.slice(index + 1)];
+			}
 			return { ok: false, code: 'send_failed' };
 		}
-		this.#sentAt = [...this.#sentAt, now];
 		// Only the visible window can be rendered, so ids beyond the buffer are dead weight.
 		this.#ownIds = [...this.#ownIds, parsed.value.id].slice(-CHAT_BUFFER_MAX);
 		// Broadcast has `self: false`, so the sender shows its own message locally.

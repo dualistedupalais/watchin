@@ -258,18 +258,21 @@ export class RoomSession {
 	}
 
 	async createRoom(input: Omit<CreateRoomInput, 'nickname'>): Promise<CreateRoomResult> {
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.status = 'joining';
 		const t0 = this.#clock.mono();
 		let result: CreateRoomResult;
 		try {
 			result = await this.#transport.createRoom({ ...input, nickname: this.nickname });
 		} catch (error) {
+			if (this.#destroyed) throw error;
 			this.#abandonLive();
 			this.errorCode = 'connection_failed';
 			this.status = 'idle';
 			throw error;
 		}
 		const t1 = this.#clock.mono();
+		if (this.#destroyed) throw new Error('session_destroyed');
 		if (isFailure(result)) {
 			this.#abandonLive();
 			this.errorCode = result.code;
@@ -281,23 +284,27 @@ export class RoomSession {
 		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.chat.noteSystem('joined', this.nickname);
 		return ok;
 	}
 
 	async joinByToken(input: Omit<JoinRoomInput, 'nickname'>): Promise<JoinRoomResult> {
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.status = 'joining';
 		const t0 = this.#clock.mono();
 		let result: JoinRoomResult;
 		try {
 			result = await this.#transport.joinRoom({ token: input.token, nickname: this.nickname });
 		} catch (error) {
+			if (this.#destroyed) throw error;
 			this.#abandonLive();
 			this.errorCode = 'connection_failed';
 			this.status = 'idle';
 			throw error;
 		}
 		const t1 = this.#clock.mono();
+		if (this.#destroyed) throw new Error('session_destroyed');
 		if (isFailure(result)) {
 			this.#abandonLive();
 			this.errorCode = result.code;
@@ -310,6 +317,7 @@ export class RoomSession {
 		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
+		if (this.#destroyed) throw new Error('session_destroyed');
 		this.chat.noteSystem('joined', this.nickname);
 		return ok;
 	}
@@ -326,7 +334,10 @@ export class RoomSession {
 		this.#cleanupLive();
 		this.#uninstallE2EHook();
 		try {
-			if (this.roomId) await this.#transport.leaveRoom(this.roomId);
+			if (this.roomId && !this.#left) {
+				this.#left = true;
+				await this.#transport.leaveRoom(this.roomId);
+			}
 		} catch {
 			// Best effort on pagehide/unload.
 		}
@@ -484,6 +495,7 @@ export class RoomSession {
 		// Invalidate any in-flight entry or poll first: it must not revive the session.
 		this.#connectGeneration += 1;
 		this.#cleanupLive();
+		this.#destroyed = true;
 		this.status = 'closed';
 		this.#uninstallE2EHook();
 		void this.#transport.disconnect().catch(() => {});
@@ -505,8 +517,8 @@ export class RoomSession {
 	}
 
 	async #enterLive(roomId: string, recovering = false): Promise<void> {
+		if (this.#destroyed) return;
 		const generation = ++this.#connectGeneration;
-		this.#destroyed = false;
 		// A recovery keeps its attempt count so the delay can grow; a fresh entry starts over.
 		if (!recovering) this.#recoveryAttempt = 0;
 		this.status = 'syncing';
@@ -570,6 +582,7 @@ export class RoomSession {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
 			this.errorCode = 'connection_failed';
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}
@@ -612,6 +625,11 @@ export class RoomSession {
 		return !this.#destroyed && generation === this.#connectGeneration;
 	}
 
+	#stopBuffering(): void {
+		this.#bufferedState = [];
+		this.#buffering = false;
+	}
+
 	#applyInBackground(state: RoomState): void {
 		const engine = this.#engine;
 		if (!engine) return;
@@ -649,6 +667,7 @@ export class RoomSession {
 			this.#reportError(error);
 			this.errorCode = 'snapshot_failed';
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}
@@ -658,6 +677,7 @@ export class RoomSession {
 		const parsed = snapshotResultSchema.safeParse(raw);
 		if (!parsed.success) {
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}
@@ -669,6 +689,7 @@ export class RoomSession {
 			} else {
 				this.errorCode = snapshot.code;
 				this.status = 'reconnecting';
+				this.#stopBuffering();
 				this.#scheduleRecover();
 			}
 			return;
@@ -699,6 +720,7 @@ export class RoomSession {
 		if (this.#transport.status !== 'online') {
 			this.errorCode = 'connection_lost';
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}

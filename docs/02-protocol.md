@@ -18,8 +18,8 @@
 | `ECHO_WINDOW_MS` | `1000` | окно подавления эха событий плеера (`play`/`pause`) |
 | `SEEK_ECHO_WINDOW_MS` | `5000` | окно подавления эха подтверждения собственной перемотки: грубый плеер (VK отдаёт целые секунды) подтверждает её позже, чем `ECHO_WINDOW_MS` |
 | `SEEK_ECHO_TOLERANCE_SEC` | `2` | допуск сопоставления подтверждения перемотки с целью: целые секунды VK округляют позицию |
-| `HOST_ABSENT_CLAIM_MS` | `150000` | шаг повтора `claim_host` (первая попытка — после `HOST_ABSENT_SERVER_MS`, повтор — через `HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS`) |
-| `HOST_ABSENT_SERVER_MS` | `180000` | серверное условие `claim_host` (хост не виден) |
+| `HOST_ABSENT_CLAIM_MS` | `10000` | шаг повтора `claim_host` (первая попытка — после `HOST_ABSENT_SERVER_MS`, повтор — через `HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS`) |
+| `HOST_ABSENT_SERVER_MS` | `20000` | серверное условие `claim_host` (хост не виден по `last_seen_at`) |
 | `CHAT_MAX_LEN` | `500` | символов |
 | `CHAT_RATE_MAX` / `CHAT_RATE_WINDOW_MS` | `5 / 10 с` | клиентский лимит отправки |
 | `CHAT_FLOOD_MAX` / `CHAT_FLOOD_WINDOW_MS` | `10 / 10 с` | получатель: общий лимит принятых сообщений на окно и участника (см. §4) |
@@ -72,7 +72,8 @@ type RoomCommand =
   | { type: 'transfer_host'; userId: string }
   | { type: 'queue_add'; source: VideoSource }     // в конец очереди
   | { type: 'queue_remove'; index: number }        // 0 ≤ index < queue.length
-  | { type: 'queue_play_next'; index?: number };   // по умолчанию 0; элемент становится source
+  | { type: 'queue_play_next'; index?: number }    // по умолчанию 0; элемент становится source
+  | { type: 'queue_move'; fromIndex: number; toIndex: number }; // перестановка в очереди
 ```
 
 Позиция в любой момент:
@@ -136,7 +137,7 @@ Join code (видимый код комнаты): новый формат — 4 
 | `list_my_rooms()` | — | `{ ok: true, rooms: [{ roomId, joinToken, hostId, lastActiveAtMs, source }], serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `not_member` |
 | `peek_room(token)` | код/токен | `{ ok: true, roomId, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 
-Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран; `queue` присутствует всегда и в пустой очереди равен `[]` (клиентские Zod-схемы strict и не допускают отсутствующий ключ). `leave_room` удаляет только свою строку участника; если после этого в комнате не осталось участников и состояние было `playing`, сервер переводит комнату в `paused` (с замороженным якорем на момент ухода) — пустая комната не должна продолжать воспроизведение.
+Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран; `queue` присутствует всегда и в пустой очереди равен `[]` (клиентские Zod-схемы strict и не допускают отсутствующий ключ). `leave_room` удаляет только свою строку участника; если уходил хост и в комнате остались участники, сервер сразу передаёт host участнику с самым ранним `joined_at` (tie-break по `user_id`) и публикует новое состояние; если после ухода в комнате не осталось участников и состояние было `playing`, сервер переводит комнату в `paused` (с замороженным якорем на момент ухода). `join_room` при входе создателя комнаты (original creator) возвращает ему роль хоста.
 
 ## 6. Правила применения и коррекции (SyncEngine)
 
@@ -185,7 +186,9 @@ Join code (видимый код комнаты): новый формат — 4 
 Порядок строго как в `01-architecture.md` §5.2: подписка → буфер → снимок → применение → буфер с `version` > снимка.
 
 ### 6.7 Автопередача хоста
-Если в presence/снимке хост отсутствует дольше `HOST_ABSENT_SERVER_MS`, **каждый** клиент вызывает `claim_host`; после отказа (`not_eligible`) повтор — через `HOST_ABSENT_SERVER_MS − HOST_ABSENT_CLAIM_MS` (30 с). Сервер выдаёт управление, только если: хост не виден ≥ `HOST_ABSENT_SERVER_MS` (по `last_seen_at`) и вызывающий — участник с самым ранним `joined_at` среди недавно активных. Остальные получают `not_eligible` (не ошибка).
+Если в presence/снимке хост отсутствует дольше `HOST_ABSENT_SERVER_MS`, **каждый** клиент вызывает `claim_host`; после отказа (`not_eligible`) повтор — через `HOST_ABSENT_SERVER_MS − HOST_ABSENT_CLAIM_MS` (10 с). Сервер выдаёт управление, только если: хост не виден ≥ `HOST_ABSENT_SERVER_MS` (по `last_seen_at`) и вызывающий — участник с самым ранним `joined_at` среди недавно активных. Остальные получают `not_eligible` (не ошибка).
+
+Дополнительно сервер применяет детерминированные правила при membership-событиях: `leave_room` сразу передаёт host оставшемуся участнику с самым ранним `joined_at` (tie-break по `user_id`), а повторный `join_room` создателя комнаты возвращает host ему. `claim_host` остаётся fallback-механизмом для потери presence/сети без явного leave.
 
 ## 7. Что не делает протокол
 Heartbeat-рассылки; передача таймкода через Presence; синхронизация скорости, громкости, полноэкранного режима, субтитров (всё локально у каждого).

@@ -161,11 +161,14 @@
 	});
 	const roomTitle = $derived(currentSourceTitle ?? `${ru.room.roomFallbackTitle} ${roomCode}`);
 
+	const NOTICE_TOAST_DURATION_MS = 1500;
+
 	function handleNotice(event: Parameters<typeof noticeMessage>[0]): void {
 		// The player stage already offers the single "press to continue" affordance.
 		if (event === 'play_blocked') return;
 		// Transient notices do not deserve permanent layout space in the room.
-		toast(noticeMessage(event));
+		// Same notice type reuses one toast (no stacking on repeated taps) and auto-dismisses quickly.
+		toast(noticeMessage(event), { id: event, duration: NOTICE_TOAST_DURATION_MS });
 		if (event === 'room_closed' || event === 'room_not_found') {
 			closed = true;
 			forgetRecentRoom(token);
@@ -324,7 +327,7 @@
 		} catch {
 			// Reported below; the room stays open for a retry.
 		}
-		toast(ru.room.closeRoomFailed);
+		toast(ru.room.closeRoomFailed, { id: 'close_room_failed', duration: NOTICE_TOAST_DURATION_MS });
 	}
 
 	function openQueueSource(kind: 'youtube' | 'vk' | 'file'): void {
@@ -723,12 +726,10 @@
 						<span class="hdr-meta-src" data-testid="room-source-name">{sourceLabel}</span>
 						<span aria-hidden="true">·</span>
 					{/if}
-					<span>{roomCount} {ru.room.inRoom}</span>
-					<span aria-hidden="true">·</span>
 					<span class="hdr-status" data-testid="room-status" role="status" aria-live="polite">
 						{status === 'reconnecting'
 							? ru.room.status.reconnecting
-							: `${onlineCount} ${ru.room.online}`}
+							: `${onlineCount}/${roomCount} ${ru.room.online}`}
 					</span>
 				</span>
 			</button>

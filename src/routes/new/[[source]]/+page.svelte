@@ -41,7 +41,10 @@
 	onDestroy(() => {
 		disposed = true;
 		// A handed-off session belongs to the room page now.
-		if (!handedOff) void ownedSession?.disconnect();
+		if (!handedOff) {
+			discardNewRoomSource();
+			void ownedSession?.disconnect();
+		}
 	});
 
 	function release(session: RoomSession | null): void {

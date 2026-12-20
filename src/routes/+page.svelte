@@ -198,9 +198,12 @@
 				forgetRecentRoom(target.token);
 				closeDialogOpen = false;
 				closeTarget = null;
+			} else {
+				showJoinNotice(ru.room.closeRoomFailed);
 			}
 		} catch {
 			// Keep dialog open so the user can retry.
+			showJoinNotice(ru.room.closeRoomFailed);
 		} finally {
 			closeBusy = false;
 		}

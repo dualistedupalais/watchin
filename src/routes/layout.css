@@ -2167,8 +2167,8 @@
 /* Chat toasts over video */
 .chat-toast-stack {
 	position: absolute;
-	top: var(--sp-24);
-	top: max(var(--sp-24), env(safe-area-inset-top, 0px));
+	top: 56px;
+	top: max(56px, calc(env(safe-area-inset-top, 0px) + 56px));
 	right: calc(max(var(--sp-12), env(safe-area-inset-right, 0px)) + 60px);
 	z-index: 45;
 	display: flex;

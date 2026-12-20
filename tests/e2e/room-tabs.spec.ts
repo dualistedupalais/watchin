@@ -18,7 +18,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.waitForURL((url) => /^\/r\/(?:\d{4}|[0-9a-f]{32})$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
+	await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/, {
 		timeout: ONLINE_TIMEOUT
 	});
 	return new URL(page.url()).pathname;
@@ -58,7 +58,7 @@ test.describe('room tabs', () => {
 			await joinInput.fill('Гость');
 			await second.getByTestId('join-submit').click();
 		}
-		await expect(status).toHaveText('В сети', {
+		await expect(status).toHaveText(/\d+\/\d+ в сети/, {
 			timeout: ONLINE_TIMEOUT
 		});
 		await expect(second.getByTestId('room-view')).toBeVisible();
@@ -83,7 +83,7 @@ test.describe('room tabs', () => {
 			await joinInput.fill('Гость');
 			await second.getByTestId('join-submit').click();
 		}
-		await expect(status).toHaveText('В сети', {
+		await expect(status).toHaveText(/\d+\/\d+ в сети/, {
 			timeout: ONLINE_TIMEOUT
 		});
 		await expect(second.getByTestId('room-view')).toBeVisible();
@@ -112,8 +112,8 @@ test.describe('room tabs', () => {
 		const other = await context.newPage();
 		await createRoom(other, 'Второй хозяин');
 
-		await expect(page.getByTestId('room-status')).toHaveText('В сети');
-		await expect(other.getByTestId('room-status')).toHaveText('В сети');
+		await expect(page.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/);
+		await expect(other.getByTestId('room-status')).toHaveText(/\d+\/\d+ в сети/);
 		await expect(page.getByTestId('tab-locked')).toHaveCount(0);
 		await expect(other.getByTestId('tab-locked')).toHaveCount(0);
 	});

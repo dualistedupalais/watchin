@@ -196,8 +196,8 @@
 			<button
 				type="button"
 				class="ctrl-btn js-more-btn"
-				aria-label="Ещё"
-				title="Ещё"
+				aria-label={ru.player.more}
+				title={ru.player.more}
 				aria-expanded={moreOpen}
 				onclick={() => (moreOpen = !moreOpen)}
 			>

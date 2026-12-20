@@ -84,6 +84,7 @@ export const ru = {
 					return `${count} новых сообщения`;
 				return `${count} новых сообщений`;
 			},
+			newMessagesLabel: 'Новые сообщения',
 			scrollToBottom: 'К новым сообщениям'
 		},
 		copyLink: 'Копировать ссылку',
@@ -218,6 +219,7 @@ export const ru = {
 		progress: 'Прогресс просмотра',
 		seekBack: 'Назад на 10 секунд',
 		seekForward: 'Вперёд на 10 секунд',
+		more: 'Ещё',
 		volume: 'Громкость',
 		mute: 'Выключить звук',
 		unmute: 'Включить звук',
