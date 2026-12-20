@@ -143,6 +143,7 @@ const noSkippedTests = [
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
+	{ ignores: ['supabase/functions/**'] },
 	js.configs.recommended,
 	ts.configs.recommendedTypeChecked,
 	svelte.configs.recommended,

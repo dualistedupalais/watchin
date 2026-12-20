@@ -46,16 +46,31 @@ export function isRutubeLivePayload(payload: unknown): boolean {
 	return data.live_streams?.has_live === true;
 }
 
+export function isRutubeBlockedPayload(payload: unknown): boolean {
+	if (typeof payload !== 'object' || payload === null) return false;
+	const data = payload as { type?: unknown; detail?: { type?: unknown } };
+	return data.type === 'blocking_rule' || data.detail?.type === 'blocking_rule';
+}
+
 /**
  * Resolves a public Rutube video id to a direct HLS URL through the same-origin
  * Vercel proxy (/api/rutube/play-options/:id -> rutube.ru/api/play/options).
  * The raw id is already validated by Zod/parser before reaching this point.
  */
+function resolveEndpoint(videoId: string): string {
+	const encoded = encodeURIComponent(videoId);
+	const supabaseUrl: unknown = import.meta.env.PUBLIC_SUPABASE_URL;
+	if (import.meta.env.DEV || typeof supabaseUrl !== 'string' || supabaseUrl === '') {
+		return `/api/rutube/play-options/${encoded}`;
+	}
+	return `${supabaseUrl.replace(/\/$/, '')}/functions/v1/rutube-play-options?id=${encoded}`;
+}
+
 export async function fetchRutubePlayableUrl(
 	videoId: string,
 	signal: AbortSignal
 ): Promise<string> {
-	const response = await fetch(`/api/rutube/play-options/${encodeURIComponent(videoId)}`, {
+	const response = await fetch(resolveEndpoint(videoId), {
 		signal,
 		headers: { accept: 'application/json' }
 	});
@@ -63,6 +78,9 @@ export async function fetchRutubePlayableUrl(
 		throw new PlayerLoadError('resolve_failed', ru.player.rutubeLoadFailed);
 	}
 	const payload: unknown = await response.json();
+	if (isRutubeBlockedPayload(payload)) {
+		throw new PlayerLoadError('blocked', ru.player.rutubeUnavailable);
+	}
 	if (isRutubeLivePayload(payload)) {
 		throw new PlayerLoadError('live_unsupported', ru.player.rutubeLiveUnsupported);
 	}
