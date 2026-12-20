@@ -72,6 +72,7 @@ export class LocalFileFlow {
 
 	readonly #options: LocalFileFlowOptions;
 	#generation = 0;
+	#prepareGeneration = 0;
 	/**
 	 * Source fingerprint the user accepted through `useAnyway`. Without it the next
 	 * broadcast of the same mismatching source would silently undo the confirmation.
@@ -142,15 +143,15 @@ export class LocalFileFlow {
 			this.errorCode = invalid;
 			return null;
 		}
-		const generation = ++this.#generation;
+		const generation = ++this.#prepareGeneration;
 		const [hashed, duration] = await Promise.allSettled([
 			(this.#options.computeFingerprint ?? computeFingerprint)(
 				file,
-				() => generation !== this.#generation
+				() => generation !== this.#prepareGeneration
 			),
 			(this.#options.readDuration ?? readMediaDuration)(file)
 		]);
-		if (generation !== this.#generation) return null;
+		if (generation !== this.#prepareGeneration) return null;
 		if (hashed.status === 'rejected' || duration.status === 'rejected') {
 			this.errorCode = durationErrorCode(duration) ?? 'hash_failed';
 			return null;

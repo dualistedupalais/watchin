@@ -586,7 +586,8 @@ describe('SyncEngine command queue', () => {
 		for (let i = 0; i < 200; i += 1) await Promise.resolve();
 
 		expect(settled).toEqual(['applied']);
-		expect(pauseAttempts).toBe(2);
+		// Server confirmed "playing" at a fresh position; engine resyncs locally instead of looping.
+		expect(pauseAttempts).toBe(1);
 	});
 });
 
@@ -1096,7 +1097,7 @@ describe('SyncEngine load context', () => {
 			});
 		});
 		await engine.applyState(
-			makeState({ version: 1, status: 'playing', anchorPosition: 0, anchorAtMs: clock.mono() })
+			makeState({ version: 1, status: 'playing', anchorPosition: 60, anchorAtMs: clock.mono() })
 		);
 		player.simulateEnded();
 		await flush();
