@@ -137,7 +137,8 @@ export class RoomSession {
 		this.#clockSync = new ClockSync(options.clock);
 		this.chat = new ChatStore({
 			nickname: options.nickname,
-			send: (event) => this.#transport.sendChat(event)
+			send: (event) => this.#transport.sendChat(event),
+			sendMedia: (event) => this.#transport.sendChatMedia(event)
 		});
 		this.#onNotice = options.onNotice;
 		this.#onError = options.onError;
@@ -568,6 +569,11 @@ export class RoomSession {
 		this.#unsubscribers.push(
 			this.#transport.onChat((event) => {
 				this.chat.receive(event);
+			})
+		);
+		this.#unsubscribers.push(
+			this.#transport.onChatMedia((event) => {
+				this.chat.receiveMedia(event);
 			})
 		);
 

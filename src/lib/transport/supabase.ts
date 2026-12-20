@@ -12,6 +12,7 @@ import {
 } from '../protocol/constants';
 import {
 	parseChatEvent,
+	parseChatMediaEvent,
 	parseClosedEvent,
 	parsePresenceMeta,
 	parseStateEvent
@@ -30,6 +31,7 @@ import {
 	serverTimeMsSchema,
 	snapshotResultSchema,
 	type ChatEvent,
+	type ChatMediaEvent,
 	type CloseRoomResult,
 	type ClosedEvent,
 	type CommandResult,
@@ -103,6 +105,7 @@ export class SupabaseTransport implements Transport {
 	#closedListeners = new Set<(event: ClosedEvent) => void>();
 	#presenceListeners = new Set<(members: Readonly<Record<string, PresenceMeta>>) => void>();
 	#chatListeners = new Set<(event: ChatEvent) => void>();
+	#chatMediaListeners = new Set<(event: ChatMediaEvent) => void>();
 	#lastPresence: PresenceMeta | null = null;
 	#lastPresenceSentAt: number | null = null;
 	#pendingPresence: PresenceMeta | null = null;
@@ -191,6 +194,16 @@ export class SupabaseTransport implements Transport {
 				for (const listener of this.#chatListeners) listener(parsed.value);
 			});
 
+			liveChannel.on('broadcast', { event: 'chat_media' }, (message) => {
+				const payload = readBroadcastPayload(message);
+				const parsed = parseChatMediaEvent(payload);
+				if (!parsed.ok) {
+					this.#dropOnce(`chat_media:${parsed.code}`, parsed.code);
+					return;
+				}
+				for (const listener of this.#chatMediaListeners) listener(parsed.value);
+			});
+
 			liveChannel.on('presence', { event: 'sync' }, () => {
 				// A late sync from a replaced channel must not overwrite the live roster.
 				if (liveChannel !== this.#liveChannel) return;
@@ -274,6 +287,13 @@ export class SupabaseTransport implements Transport {
 		};
 	}
 
+	onChatMedia(listener: (event: ChatMediaEvent) => void): Unsubscribe {
+		this.#chatMediaListeners.add(listener);
+		return () => {
+			this.#chatMediaListeners.delete(listener);
+		};
+	}
+
 	async trackPresence(meta: PresenceMeta): Promise<void> {
 		this.#pendingPresence = { ...meta };
 		await this.#flushPresence();
@@ -290,6 +310,22 @@ export class SupabaseTransport implements Transport {
 			// A dead socket can leave `send` pending forever; bound it like every RPC.
 			status = await this.#bounded(
 				channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value })
+			);
+		} catch {
+			throw new Error('chat_send_failed');
+		}
+		if (status !== 'ok') throw new Error('chat_send_failed');
+	}
+
+	async sendChatMedia(event: ChatMediaEvent): Promise<void> {
+		const parsed = parseChatMediaEvent(event);
+		if (!parsed.ok) return;
+		const channel = this.#liveChannel;
+		if (!channel) throw new Error('chat_channel_unavailable');
+		let status: string;
+		try {
+			status = await this.#bounded(
+				channel.send({ type: 'broadcast', event: 'chat_media', payload: parsed.value })
 			);
 		} catch {
 			throw new Error('chat_send_failed');

@@ -94,7 +94,13 @@
 		// Show toast for incoming messages.
 		for (const entry of fresh) {
 			if (chatToasts.some((t) => t.id === entry.id)) continue;
-			const next = [...chatToasts, { id: entry.id, text: entry.text }];
+			const toastText =
+				entry.messageKind === 'emoji'
+					? ru.room.chat.sticker
+					: entry.messageKind === 'image'
+						? entry.text || ru.room.chat.imagePreview
+						: entry.text;
+			const next = [...chatToasts, { id: entry.id, text: toastText }];
 			const evicted = next.slice(0, Math.max(0, next.length - CHAT_TOAST_MAX));
 			for (const old of evicted) {
 				const t = chatToastTimers.get(old.id);

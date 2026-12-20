@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import {
+	CHAT_EMOJI_ID_PATTERN,
+	CHAT_IMAGE_DATA_MAX_CHARS,
+	CHAT_IMAGE_MAX_EDGE_PX,
+	CHAT_IMAGE_MIMES,
+	CHAT_IMAGE_NAME_MAX_LEN,
 	CHAT_MAX_LEN,
 	JOIN_TOKEN_PATTERN,
 	LOCAL_MP4_DURATION_MAX_SEC,
@@ -186,6 +191,41 @@ export const chatEventSchema = z.strictObject({
 	ts: z.number().int().nonnegative()
 });
 
+export const chatImagePayloadSchema = z.strictObject({
+	mime: z.enum(CHAT_IMAGE_MIMES),
+	// Base64 payload (no data: prefix); capped to keep a Realtime broadcast bounded.
+	data: z.string().min(1).max(CHAT_IMAGE_DATA_MAX_CHARS),
+	width: z.number().int().positive().max(CHAT_IMAGE_MAX_EDGE_PX),
+	height: z.number().int().positive().max(CHAT_IMAGE_MAX_EDGE_PX),
+	name: z.string().max(CHAT_IMAGE_NAME_MAX_LEN).optional()
+});
+
+export const chatEmojiEventSchema = z.strictObject({
+	v: protocolVersionSchema,
+	id: z.uuid(),
+	nickname: nicknameSchema,
+	ts: z.number().int().nonnegative(),
+	kind: z.literal('emoji'),
+	emoji: z.string().regex(CHAT_EMOJI_ID_PATTERN),
+	text: z.string().max(CHAT_MAX_LEN).optional()
+});
+
+export const chatImageEventSchema = z.strictObject({
+	v: protocolVersionSchema,
+	id: z.uuid(),
+	nickname: nicknameSchema,
+	ts: z.number().int().nonnegative(),
+	kind: z.literal('image'),
+	text: z.string().max(CHAT_MAX_LEN),
+	image: chatImagePayloadSchema
+});
+
+/** New chat event types (additive): old clients ignore unknown broadcast event names. */
+export const chatMediaEventSchema = z.discriminatedUnion('kind', [
+	chatEmojiEventSchema,
+	chatImageEventSchema
+]);
+
 // Room capacity is server-owned (max 10 participants, max 10 open rooms per host); no title.
 export const createRoomInputSchema = z.strictObject({
 	nickname: nicknameSchema
@@ -315,6 +355,10 @@ export type StateEvent = z.infer<typeof stateEventSchema>;
 export type ClosedEvent = z.infer<typeof closedEventSchema>;
 export type PresenceMeta = z.infer<typeof presenceMetaSchema>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
+export type ChatImagePayload = z.infer<typeof chatImagePayloadSchema>;
+export type ChatEmojiEvent = z.infer<typeof chatEmojiEventSchema>;
+export type ChatImageEvent = z.infer<typeof chatImageEventSchema>;
+export type ChatMediaEvent = z.infer<typeof chatMediaEventSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomInputSchema>;
 export type JoinRoomInput = z.infer<typeof joinRoomInputSchema>;
 export type RoomMember = z.infer<typeof roomMemberSchema>;

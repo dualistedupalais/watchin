@@ -21,10 +21,14 @@
 | `HOST_ABSENT_CLAIM_MS` | `10000` | шаг повтора `claim_host` (первая попытка — после `HOST_ABSENT_SERVER_MS`, повтор — через `HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS`) |
 | `HOST_ABSENT_SERVER_MS` | `20000` | серверное условие `claim_host` (хост не виден по `last_seen_at`) |
 | `CHAT_MAX_LEN` | `500` | символов |
-| `CHAT_RATE_MAX` / `CHAT_RATE_WINDOW_MS` | `5 / 10 с` | клиентский лимит отправки |
+| `CHAT_RATE_MAX` / `CHAT_RATE_WINDOW_MS` | `5 / 10 с` | клиентский лимит отправки (в текущем UI отключён по решению владельца; константы остаются) |
 | `CHAT_FLOOD_MAX` / `CHAT_FLOOD_WINDOW_MS` | `10 / 10 с` | получатель: общий лимит принятых сообщений на окно и участника (см. §4) |
 | `NICKNAME_MAX_LEN` | `32` | символов в нике (сервер и клиент) |
 | `CHAT_BUFFER_MAX` | `200` | клиентский буфер чата; история не хранится |
+| `CHAT_IMAGE_MAX_BYTES` | `122880` (120 КБ) | максимальный бинарный размер inline-картинки после клиентского сжатия |
+| `CHAT_IMAGE_MAX_EDGE_PX` | `1280` | максимальная грань inline-картинки |
+| `CHAT_IMAGE_MIMES` | `jpeg/png/webp/gif` | allowlist MIME для inline-картинок; SVG запрещён |
+| `CHAT_EMOJI_ID_PATTERN` | `^[a-z0-9][a-z0-9_]{0,120}$` | допустимый id pack-эмодзи (`/emojis/<id>.avif`) |
 | `PRESENCE_MIN_INTERVAL_MS` | `6000` | минимум между `track()` (лимит Free: 5 вызовов за 30 с) |
 | `PRESENCE_RETRY_MAX_MS` | `60000` | потолок удваивающейся задержки повторного `track()` после ошибки |
 | `CLOCK_SAMPLES_ON_ENTRY` | `3` | замеры `server_time_ms` подряд при входе (§6.2) |
@@ -119,6 +123,16 @@ type PresenceMeta = {
 { v: 2, id: string /* uuid */, nickname: string, text: string /* ≤ 500 */, ts: number /* локальное время отправителя, только для отображения */ }
 ```
 Идентичность отправителя в payload **не проверяется** (ограничение модели угроз, см. `03-data-and-security.md` §7). Получатель: рендерит только как текст; отбрасывает сообщения длиннее лимита; держит общий лимит: не больше `CHAT_FLOOD_MAX × MAX_PARTICIPANTS_DEFAULT` (10 × 10 = 100) принятых сообщений за `CHAT_FLOOD_WINDOW_MS`. Лимит общий, а не по нику: ник в payload не аутентифицирован, и per-ник позволил бы подделать чужой ник и заглушить выбранного участника.
+
+**`:live` → broadcast `chat_media`** (аддитивный тип события; старые клиенты игнорируют неизвестный event name)
+```ts
+// emoji/sticker из локального пака приложения
+{ v: 2, id: string /* uuid */, nickname: string, ts: number, kind: 'emoji', emoji: string /* /^[a-z0-9][a-z0-9_]{0,120}$/ */, text?: string /* ≤ 500 */ }
+
+// inline-картинка (сжатая на клиенте)
+{ v: 2, id: string /* uuid */, nickname: string, ts: number, kind: 'image', text: string /* 0..500 */, image: { mime: 'image/jpeg'|'image/png'|'image/webp'|'image/gif', data: string /* base64, без data: префикса, ≤ CHAT_IMAGE_DATA_MAX_CHARS */, width: number, height: number, name?: string } }
+```
+Получатель валидирует Zod-схемой (`parseChatMediaEvent`), применяет те же flood/rate-ограничения, дедуп по `id`. Inline image data не сохраняется в localStorage (только память сессии); emoji-ref можно сохранять локально. Рендер только как изображение из проверенных байт/локального ассета (`/emojis/<id>.avif`) или `data:`/`blob:` после allowlist MIME+сниффа; SVG запрещён, внешние URL не используются.
 
 ## 5. RPC (контракт; SQL — в `03-data-and-security.md`)
 
