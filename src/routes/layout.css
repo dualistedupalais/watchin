@@ -1747,6 +1747,22 @@
 	line-height: 0;
 	padding: 0;
 }
+.msg-bubble--mixed {
+	line-height: 1.8;
+	word-break: break-word;
+}
+.msg-emoji-inline {
+	width: 28px;
+	height: 28px;
+	object-fit: contain;
+	display: inline-block;
+	vertical-align: middle;
+	margin: 0 1px;
+	flex-shrink: 0;
+}
+.msg-text-seg {
+	white-space: pre-wrap;
+}
 .msg-emoji-only--out {
 	justify-content: flex-end;
 }

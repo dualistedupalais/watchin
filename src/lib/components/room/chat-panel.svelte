@@ -31,7 +31,8 @@
 	import {
 		DEFAULT_EMOJI_IDS,
 		unicodeFromEmojiId,
-		extractMappedEmojiIds
+		splitMessageEmojis,
+		type MessagePart
 	} from '#lib/chat/emoji-map';
 
 	interface Props {
@@ -399,15 +400,29 @@
 		lightbox = null;
 	}
 
-	function animatedEmojiIds(entry: ChatMessageEntry): string[] | null {
+	function emojiRender(
+		entry: ChatMessageEntry
+	):
+		| { kind: 'emoji-only'; ids: string[] }
+		| { kind: 'mixed'; parts: MessagePart[]; emojiCount: number }
+		| null {
 		if (entry.messageKind !== 'text') return null;
-		const ids = extractMappedEmojiIds(entry.text);
-		if (!ids || ids.length === 0) return null;
+		const split = splitMessageEmojis(entry.text);
+		if (!split) return null;
 		const isDesktop =
 			typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
 		const max = isDesktop ? 24 : 8;
-		if (ids.length > max) return null;
-		return ids;
+		if (split.emojiCount > max) return null;
+		const emojiOnly = split.parts.every(
+			(p) => p.type === 'emoji' || (p.type === 'text' && p.value.trim() === '')
+		);
+		if (emojiOnly) {
+			const ids = split.parts
+				.filter((p): p is { type: 'emoji'; id: string } => p.type === 'emoji')
+				.map((p) => p.id);
+			return { kind: 'emoji-only', ids };
+		}
+		return { kind: 'mixed', parts: split.parts, emojiCount: split.emojiCount };
 	}
 
 	function emojiSizeClass(count: number): string {
@@ -606,15 +621,15 @@
 									{/if}
 								</div>
 							{:else}
-								{@const emojiIds = animatedEmojiIds(entry)}
-								{#if emojiIds}
+								{@const render = emojiRender(entry)}
+								{#if render?.kind === 'emoji-only'}
 									<div
-										class="msg-emoji-only {emojiSizeClass(emojiIds.length)} {own
+										class="msg-emoji-only {emojiSizeClass(render.ids.length)} {own
 											? 'msg-emoji-only--out'
 											: 'msg-emoji-only--in'}"
 										data-testid="chat-emoji-message"
 									>
-										{#each emojiIds as eid, i (`${entry.id}-${i}`)}
+										{#each render.ids as eid, i (`${entry.id}-${i}`)}
 											<img
 												class="msg-emoji-img"
 												src={emojiSrc(eid)}
@@ -624,6 +639,28 @@
 												width="48"
 												height="48"
 											/>
+										{/each}
+									</div>
+								{:else if render?.kind === 'mixed'}
+									<div
+										class="msg-bubble msg-bubble--mixed msg-emoji-md {own
+											? 'msg-bubble--out'
+											: 'msg-bubble--in'}"
+									>
+										{#each render.parts as part, i (`${entry.id}-p-${i}`)}
+											{#if part.type === 'emoji'}
+												<img
+													class="msg-emoji-inline"
+													src={emojiSrc(part.id)}
+													alt=""
+													loading="lazy"
+													decoding="async"
+													width="28"
+													height="28"
+												/>
+											{:else}
+												<span class="msg-text-seg">{part.value}</span>
+											{/if}
 										{/each}
 									</div>
 								{:else}
