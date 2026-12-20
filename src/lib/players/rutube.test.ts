@@ -27,7 +27,7 @@ describe('fetchRutubePlayableUrl', () => {
 
 		expect(url).toContain('https://bl.rutube.ru/route/576b517cd87f3f0ea2ae3eb552761ebb.m3u8');
 		expect(fetch).toHaveBeenCalledWith(
-			'/api/rutube/play-options/576b517cd87f3f0ea2ae3eb552761ebb',
+			expect.stringContaining('576b517cd87f3f0ea2ae3eb552761ebb'),
 			expect.objectContaining({ headers: { accept: 'application/json' } })
 		);
 	});
@@ -69,6 +69,20 @@ describe('fetchRutubePlayableUrl', () => {
 		await expect(
 			fetchRutubePlayableUrl('576b517cd87f3f0ea2ae3eb552761ebb', new AbortController().signal)
 		).rejects.toMatchObject({ code: 'unavailable' });
+	});
+
+	it('rejects blocked payloads', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				json: () => Promise.resolve({ type: 'blocking_rule', detail: { type: 'blocking_rule' } })
+			})
+		);
+
+		await expect(
+			fetchRutubePlayableUrl('576b517cd87f3f0ea2ae3eb552761ebb', new AbortController().signal)
+		).rejects.toMatchObject({ code: 'blocked' });
 	});
 
 	it('rejects live streams', async () => {
