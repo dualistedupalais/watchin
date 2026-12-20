@@ -453,7 +453,7 @@
 		</div>
 	{/if}
 	{#if chatToasts.length > 0}
-		<div class="chat-toast-stack" aria-live="polite" aria-label="Новые сообщения">
+		<div class="chat-toast-stack" aria-live="polite" aria-label={ru.room.chat.newMessagesLabel}>
 			{#each chatToasts as toast (toast.id)}
 				<div class="chat-toast">
 					{toast.text.length > 16 ? `${toast.text.slice(0, 16)}…` : toast.text}

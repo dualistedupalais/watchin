@@ -334,7 +334,10 @@ export class RoomSession {
 		this.#cleanupLive();
 		this.#uninstallE2EHook();
 		try {
-			if (this.roomId) await this.#transport.leaveRoom(this.roomId);
+			if (this.roomId && !this.#left) {
+				this.#left = true;
+				await this.#transport.leaveRoom(this.roomId);
+			}
 		} catch {
 			// Best effort on pagehide/unload.
 		}
@@ -492,6 +495,7 @@ export class RoomSession {
 		// Invalidate any in-flight entry or poll first: it must not revive the session.
 		this.#connectGeneration += 1;
 		this.#cleanupLive();
+		this.#destroyed = true;
 		this.status = 'closed';
 		this.#uninstallE2EHook();
 		void this.#transport.disconnect().catch(() => {});
@@ -578,6 +582,7 @@ export class RoomSession {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
 			this.errorCode = 'connection_failed';
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}
@@ -620,6 +625,11 @@ export class RoomSession {
 		return !this.#destroyed && generation === this.#connectGeneration;
 	}
 
+	#stopBuffering(): void {
+		this.#bufferedState = [];
+		this.#buffering = false;
+	}
+
 	#applyInBackground(state: RoomState): void {
 		const engine = this.#engine;
 		if (!engine) return;
@@ -657,6 +667,7 @@ export class RoomSession {
 			this.#reportError(error);
 			this.errorCode = 'snapshot_failed';
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}
@@ -666,6 +677,7 @@ export class RoomSession {
 		const parsed = snapshotResultSchema.safeParse(raw);
 		if (!parsed.success) {
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}
@@ -677,6 +689,7 @@ export class RoomSession {
 			} else {
 				this.errorCode = snapshot.code;
 				this.status = 'reconnecting';
+				this.#stopBuffering();
 				this.#scheduleRecover();
 			}
 			return;
@@ -707,6 +720,7 @@ export class RoomSession {
 		if (this.#transport.status !== 'online') {
 			this.errorCode = 'connection_lost';
 			this.status = 'reconnecting';
+			this.#stopBuffering();
 			this.#scheduleRecover();
 			return;
 		}

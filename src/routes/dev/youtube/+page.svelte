@@ -22,7 +22,6 @@
 
 	function print(line: string): void {
 		lines = [...lines, line];
-		console.log('[quality-probe]', line);
 	}
 
 	function qualityOf(engine: QualityEngine): string {

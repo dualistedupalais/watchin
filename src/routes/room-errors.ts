@@ -5,6 +5,7 @@ import type { SyncNotice } from '#lib/sync/engine';
 export function entryErrorMessage(code: string): string {
 	switch (code) {
 		case 'room_not_found':
+		case 'not_member':
 			return ru.room.errors.roomNotFound;
 		case 'room_full':
 			return ru.room.errors.roomFull;
@@ -19,8 +20,6 @@ export function entryErrorMessage(code: string): string {
 			return ru.room.errors.snapshot;
 		case 'player_error':
 			return ru.room.errors.player;
-		case 'not_member':
-			return ru.room.errors.roomNotFound;
 		default:
 			return ru.room.errors.unknown;
 	}
