@@ -41,7 +41,7 @@ export async function loadEmojiCatalog(): Promise<EmojiItem[]> {
 	return loading;
 }
 
-import { DEFAULT_EMOJI_IDS } from './emoji-map';
+import { DEFAULT_EMOJI_IDS, RU_KEYWORDS } from './emoji-map';
 
 export function filterEmojis(items: readonly EmojiItem[], query: string): EmojiItem[] {
 	const q = normalize(query);
@@ -58,7 +58,8 @@ export function filterEmojis(items: readonly EmojiItem[], query: string): EmojiI
 	if (tokens.length === 0) return filterEmojis(items, '');
 	const out: EmojiItem[] = [];
 	for (const item of items) {
-		const hay = item.id + ' ' + item.kw.join(' ');
+		const ru = RU_KEYWORDS[item.id];
+		const hay = item.id + ' ' + item.kw.join(' ') + (ru ? ' ' + ru.join(' ') : '');
 		let ok = true;
 		for (const token of tokens) {
 			if (!hay.includes(token)) {

@@ -1694,7 +1694,7 @@
 	justify-content: space-between;
 	gap: 6px 4px;
 	padding: var(--sp-8) var(--sp-12);
-	max-height: 240px;
+	max-height: min(220px, 34dvh);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
