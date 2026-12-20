@@ -1690,17 +1690,19 @@
 }
 .chat-emoji-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, 36px);
-	justify-content: space-between;
-	gap: 6px 4px;
-	padding: var(--sp-8) var(--sp-12);
-	max-height: min(220px, 34dvh);
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 6px 2px;
+	padding: var(--sp-8) var(--sp-8);
+	max-height: min(260px, 40dvh);
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	justify-items: center;
+	align-items: center;
 }
 .chat-emoji-item {
-	width: 36px;
-	height: 36px;
+	width: 100%;
+	max-width: 44px;
+	aspect-ratio: 1 / 1;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -1714,8 +1716,8 @@
 	background: var(--bg-control);
 }
 .chat-emoji-img {
-	width: 28px;
-	height: 28px;
+	width: 30px;
+	height: 30px;
 	object-fit: contain;
 	display: block;
 }
