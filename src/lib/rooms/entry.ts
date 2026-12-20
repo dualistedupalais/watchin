@@ -11,7 +11,7 @@ export interface CreateRoomFormValue {
 export type EntryFieldResult<T> = { ok: true; value: T } | { ok: false; code: NicknameError };
 
 /** Screens under `/new/[[source]]`; `file` stays on the picker itself. */
-export type LinkSourceKind = 'youtube' | 'vk';
+export type LinkSourceKind = 'youtube' | 'vk' | 'rutube';
 
 /**
  * Client-side copy of the RPC validation (docs/03 §5). The server re-validates every

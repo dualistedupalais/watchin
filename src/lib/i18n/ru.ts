@@ -22,11 +22,13 @@ export const ru = {
 		sources: {
 			youtube: { title: 'YouTube', hint: 'Видео и трансляции' },
 			vk: { title: 'VK Видео', hint: 'Открыть по ссылке' },
+			rutube: { title: 'Rutube', hint: 'Видео по ссылке' },
 			file: { title: 'Загрузить файл', hint: 'MP4 с вашего устройства' }
 		},
 		sourceNames: {
 			youtube: 'YouTube',
 			vk: 'VK Видео',
+			rutube: 'Rutube',
 			localMp4: 'Локальный MP4',
 			localMp4Label: 'Файл'
 		},
@@ -199,6 +201,12 @@ export const ru = {
 		vkLiveUnsupported: 'Прямые трансляции VK не поддерживаются.',
 		vkFeatureDisabled: 'Источник VK Видео отключён (PUBLIC_FEATURE_VK).',
 		vkEmbedTitle: 'VK Видео',
+		rutubeInvalidSource: 'Rutube-адаптер принимает только source.type = rutube.',
+		rutubeLoadFailed: 'Не удалось загрузить видео Rutube. Попробуйте ещё раз.',
+		rutubeUnavailable: 'Видео Rutube недоступно или было удалено.',
+		rutubeLiveUnsupported: 'Прямые трансляции Rutube не поддерживаются.',
+		rutubeFeatureDisabled: 'Источник Rutube отключён (PUBLIC_FEATURE_RUTUBE).',
+		rutubeEmbedTitle: 'Rutube',
 		stageLabel: 'Плеер комнаты',
 		noSource: 'Источник не выбран.',
 		status: {
@@ -233,7 +241,7 @@ export const ru = {
 		pipExit: 'Выключить картинку в картинке',
 		exitFullscreen: 'Выйти из полноэкранного режима',
 		durationUnknown: '—:—',
-		urlInvalid: 'Не удалось распознать ссылку. Поддерживаются YouTube и VK Видео.',
+		urlInvalid: 'Не удалось распознать ссылку. Поддерживаются YouTube, VK Видео и Rutube.',
 		chooseLocalFile: 'Выбрать MP4-файл',
 		chooseLocalFileToPublish: 'Выберите MP4-файл, чтобы включить его в комнате.',
 		fileStaysLocal: 'Файл не загружается на сервер — он остаётся у вас в браузере.',

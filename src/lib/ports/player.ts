@@ -18,7 +18,7 @@ export type PlayerPlatformCapabilities = {
 	canPip: boolean;
 	fullscreenMode: 'native' | 'css' | 'none';
 	pipMode: 'native' | 'none';
-	reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'no-video-element';
+	reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'rutube-embed' | 'no-video-element';
 };
 
 export type PlayerEventMap = {

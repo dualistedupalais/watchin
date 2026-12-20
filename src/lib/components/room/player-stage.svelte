@@ -270,6 +270,8 @@
 				'_blank',
 				'noopener,noreferrer'
 			);
+		} else if (source?.type === 'rutube') {
+			window.open(`https://rutube.ru/video/${source.videoId}/`, '_blank', 'noopener,noreferrer');
 		}
 	}
 </script>
@@ -382,7 +384,7 @@
 									>
 										{ru.player.retry}
 									</Button>
-									{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
+									{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk' || controller.roomStateSource?.type === 'rutube'}
 										<Button
 											type="button"
 											variant="outline"
