@@ -466,8 +466,7 @@
 		z-index: 40;
 	}
 	.volume-wrap:hover .volume-popover,
-	.volume-wrap:focus-within .volume-popover,
-	.volume-wrap.is-open .volume-popover {
+	.volume-wrap:focus-within .volume-popover {
 		opacity: 1;
 		visibility: visible;
 	}

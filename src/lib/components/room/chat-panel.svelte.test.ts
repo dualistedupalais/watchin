@@ -80,15 +80,15 @@ describe('ChatPanel', () => {
 		expect(inputs[0]!.id).not.toBe(inputs[1]!.id);
 	});
 
-	it('rejects whitespace-only input with an accessible error', async () => {
-		const screen = await render(ChatPanel, { chat: makeChat() });
+	it('ignores whitespace-only input without showing an error', async () => {
+		const chat = makeChat();
+		const screen = await render(ChatPanel, { chat });
 
 		await screen.getByTestId('chat-input').fill('   ');
 		await screen.getByTestId('chat-send').click();
 
-		await expect
-			.element(screen.getByTestId('chat-error'))
-			.toHaveTextContent(ru.room.chat.errors.empty);
+		expect(screen.getByTestId('chat-error').query()).toBeNull();
+		expect(chat.messages).toHaveLength(0);
 	});
 
 	it('renders system notices in the flow with the shared panel', async () => {

@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 create temp table ctx (
   host_id uuid not null,
@@ -72,6 +72,13 @@ select is(
   'room keeps playing while a member remains'
 );
 
+-- Host transferred to the remaining guest on leave (bumps version once).
+select is(
+  (public.get_room_snapshot((select room_id from ctx))->'state'->>'hostId')::uuid,
+  (select guest_id from ctx),
+  'host transfers to remaining member on leave'
+);
+
 -- Last member leaves: empty room must pause.
 select ok(public.leave_room((select room_id from ctx))->>'ok' = 'true', 'guest leave returns ok');
 
@@ -84,8 +91,8 @@ select is(
 );
 
 select ok(
-  (select version from public.room_state where room_id = (select room_id from ctx)) = 2,
-  'pause-on-empty bumps room_state version once'
+  (select version from public.room_state where room_id = (select room_id from ctx)) = 3,
+  'leave-transfer and pause-on-empty each bump room_state version once'
 );
 
 select * from finish();

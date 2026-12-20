@@ -460,7 +460,9 @@
 	{#if !fullscreen.active}
 		<div
 			data-testid="player-controls-shell"
-			class="watchin-player-controls-shell"
+			class="watchin-player-controls-shell transition-opacity duration-200"
+			class:opacity-0={!controlsVisible}
+			class:pointer-events-none={!controlsVisible}
 			onfocusin={() => showControls(lastPointerType)}
 			onfocusout={() => showControls(lastPointerType)}
 		>

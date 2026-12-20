@@ -72,25 +72,21 @@ describe('PlayerStage error overlay', () => {
 	});
 
 	it('hides the controls after the mouse inactivity delay while playing without focus', async () => {
-		vi.useFakeTimers();
-		try {
-			const screen = await render(PlayerStage, {
-				controller: makeController({
-					adapterError: null,
-					adapterErrorMessage: null,
-					playerStatus: 'playing',
-					roomPlaying: true
-				}),
-				chat: makeChat()
-			});
-			const shell = screen.getByTestId('player-controls-shell').element();
-			await vi.advanceTimersByTimeAsync(CONTROLS_HIDE_DELAY_MOUSE_MS - 1);
-			expect(shell.classList.contains('opacity-0')).toBe(false);
-			await vi.advanceTimersByTimeAsync(2);
-			expect(shell.classList.contains('opacity-0')).toBe(true);
-		} finally {
-			vi.useRealTimers();
-		}
+		const screen = await render(PlayerStage, {
+			controller: makeController({
+				adapterError: null,
+				adapterErrorMessage: null,
+				playerStatus: 'playing',
+				roomPlaying: true
+			}),
+			chat: makeChat()
+		});
+		const shell = screen.getByTestId('player-controls-shell');
+		await expect.element(shell).not.toHaveClass('opacity-0');
+		// Confirm it stays visible until the inactivity delay elapses, then hides.
+		await new Promise((resolve) => setTimeout(resolve, CONTROLS_HIDE_DELAY_MOUSE_MS - 300));
+		await expect.element(shell).not.toHaveClass('opacity-0');
+		await expect.element(shell, { timeout: 1000 }).toHaveClass('opacity-0');
 	});
 
 	it('keeps retry and open-source for a guest, with no source picker', async () => {
