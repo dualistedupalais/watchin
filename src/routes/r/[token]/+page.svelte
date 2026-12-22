@@ -234,8 +234,24 @@
 		}
 	}
 
-	function transferHost(userId: string): void {
-		void session?.sendCommand({ type: 'transfer_host', userId });
+	async function transferHost(userId: string): Promise<boolean> {
+		const current = session;
+		if (!current) {
+			toast(ru.room.notices.commandFailed, {
+				id: 'transfer_host_failed',
+				duration: NOTICE_TOAST_DURATION_MS
+			});
+			return false;
+		}
+		const result = await current.sendCommand({ type: 'transfer_host', userId });
+		if (!result.ok) {
+			toast(ru.room.notices.commandFailed, {
+				id: 'transfer_host_failed',
+				duration: NOTICE_TOAST_DURATION_MS
+			});
+			return false;
+		}
+		return true;
 	}
 
 	/** Online rows show the player state; offline rows only the last heartbeat (D5). */

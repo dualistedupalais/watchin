@@ -24,6 +24,7 @@
 	} from '#lib/chat/image';
 	import {
 		loadEmojiCatalog,
+		getCachedEmojiCatalog,
 		filterEmojis,
 		emojiSrc,
 		type EmojiItem
@@ -72,7 +73,7 @@
 
 	let emojiOpen = $state(false);
 	let emojiQuery = $state('');
-	let emojiItems = $state<EmojiItem[] | null>(null);
+	let emojiItems = $state<EmojiItem[] | null>(getCachedEmojiCatalog());
 	let emojiLoading = $state(false);
 	let emojiLoadError = $state<string | null>(null);
 	let emojiVisibleCount = $state(120);
@@ -199,6 +200,23 @@
 		return () => window.removeEventListener('keydown', onKey);
 	});
 
+	$effect(() => {
+		if (typeof window === 'undefined' || !window.visualViewport) return;
+		const vv = window.visualViewport;
+		const onResize = () => {
+			if (!stickToBottom) return;
+			const active = document.activeElement;
+			if (active !== inputEl) return;
+			requestAnimationFrame(() => scrollToBottom('auto'));
+		};
+		vv.addEventListener('resize', onResize);
+		vv.addEventListener('scroll', onResize);
+		return () => {
+			vv.removeEventListener('resize', onResize);
+			vv.removeEventListener('scroll', onResize);
+		};
+	});
+
 	function resetViewportScroll(): void {
 		if (typeof window === 'undefined') return;
 		// Mobile browsers can leave a stale keyboard offset after dismissing the keyboard.
@@ -215,6 +233,15 @@
 		const target = next as HTMLElement | null;
 		if (target?.closest?.(`[data-emoji-picker="${uid}"]`)) return;
 		resetViewportScroll();
+	}
+
+	function handleInputFocus(): void {
+		if (!stickToBottom) return;
+		// Mobile keyboard opens after focus; scroll after layout settles.
+		requestAnimationFrame(() => {
+			scrollToBottom('auto');
+			requestAnimationFrame(() => scrollToBottom('auto'));
+		});
 	}
 
 	function setPendingImage(image: PreparedChatImage | null): void {
@@ -325,6 +352,12 @@
 		emojiOpen = false;
 	}
 
+	function closeEmojiPickerFromX(): void {
+		emojiQuery = '';
+		emojiVisibleCount = 120;
+		emojiOpen = false;
+	}
+
 	function handleEmojiSearchInput(event: Event): void {
 		emojiQuery = (event.currentTarget as HTMLInputElement).value;
 		emojiVisibleCount = 120;
@@ -373,13 +406,11 @@
 		if (busy || imageBusy) return;
 		busy = true;
 		error = null;
+		clearTypingTimer();
+		notifyTyping(false);
 		try {
 			const result = await chat.sendEmoji(emojiId);
-			if (result.ok) {
-				closeEmojiPicker();
-				clearTypingTimer();
-				notifyTyping(false);
-			} else if (result.code !== 'empty' && result.code !== 'rate_limited') {
+			if (!result.ok && result.code !== 'empty' && result.code !== 'rate_limited') {
 				error = errors[result.code] ?? errors.send_failed;
 			}
 		} finally {
@@ -398,6 +429,26 @@
 
 	function closeLightbox(): void {
 		lightbox = null;
+	}
+
+	function handleEmojiImgError(event: Event, id: string): void {
+		const img = event.currentTarget;
+		if (!(img instanceof HTMLImageElement)) return;
+		if (img.dataset.fallbackApplied === '1') return;
+		img.dataset.fallbackApplied = '1';
+		const uni = unicodeFromEmojiId(id);
+		if (uni) {
+			const span = document.createElement('span');
+			span.className = img.className;
+			span.textContent = uni;
+			span.style.display = 'inline-flex';
+			span.style.alignItems = 'center';
+			span.style.justifyContent = 'center';
+			span.style.lineHeight = '1';
+			img.replaceWith(span);
+			return;
+		}
+		img.style.visibility = 'hidden';
 	}
 
 	function emojiRender(
@@ -438,6 +489,8 @@
 		busy = true;
 		const submitted = text;
 		const imageToSend = pendingImage?.image ?? null;
+		clearTypingTimer();
+		notifyTyping(false);
 		try {
 			let result: { ok: true } | { ok: false; code: ChatErrorCode };
 			if (imageToSend) {
@@ -454,8 +507,6 @@
 				if (text === submitted) text = '';
 				setPendingImage(null);
 				error = null;
-				clearTypingTimer();
-				notifyTyping(false);
 			} else if (result.code !== 'empty' && result.code !== 'rate_limited') {
 				error = errors[result.code] ?? errors.send_failed;
 			}
@@ -593,6 +644,7 @@
 										decoding="async"
 										width="56"
 										height="56"
+										onerror={(e) => handleEmojiImgError(e, entry.emoji)}
 									/>
 								</div>
 							{:else if entry.messageKind === 'image'}
@@ -638,6 +690,7 @@
 												decoding="async"
 												width="48"
 												height="48"
+												onerror={(e) => handleEmojiImgError(e, eid)}
 											/>
 										{/each}
 									</div>
@@ -657,6 +710,7 @@
 													decoding="async"
 													width="28"
 													height="28"
+													onerror={(e) => handleEmojiImgError(e, part.id)}
 												/>
 											{:else}
 												<span class="msg-text-seg">{part.value}</span>
@@ -770,7 +824,7 @@
 					class="chat-emoji-close"
 					aria-label={ru.room.close}
 					title={ru.room.close}
-					onclick={closeEmojiPicker}
+					onclick={closeEmojiPickerFromX}
 				>
 					<svg
 						class="svg-icon"
@@ -813,6 +867,7 @@
 								width="28"
 								height="28"
 								class="chat-emoji-img"
+								onerror={(e) => handleEmojiImgError(e, item.id)}
 							/>
 						</button>
 					{/each}
@@ -890,6 +945,7 @@
 			class="chat-input"
 			bind:value={text}
 			oninput={handleInput}
+			onfocus={handleInputFocus}
 			onblur={handleInputBlur}
 			onpaste={handlePaste}
 			placeholder={ru.room.chat.placeholder}

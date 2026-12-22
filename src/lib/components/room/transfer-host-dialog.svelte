@@ -12,16 +12,23 @@
 
 	interface Props {
 		member: { userId: string; nickname: string };
-		onTransfer: (userId: string) => void;
+		onTransfer: (userId: string) => Promise<boolean> | boolean | void;
 	}
 
 	let { member, onTransfer }: Props = $props();
 
 	let open = $state(false);
+	let busy = $state(false);
 
-	function confirm(): void {
-		onTransfer(member.userId);
-		open = false;
+	async function confirm(): Promise<void> {
+		if (busy) return;
+		busy = true;
+		try {
+			const result = await onTransfer(member.userId);
+			if (result !== false) open = false;
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
@@ -40,14 +47,20 @@
 			<p class="font-medium text-foreground">{member.nickname}</p>
 		</DialogHeader>
 		<DialogFooter>
-			<button type="button" class="modal-btn-secondary" onclick={() => (open = false)}>
+			<button
+				type="button"
+				class="modal-btn-secondary"
+				onclick={() => (open = false)}
+				disabled={busy}
+			>
 				{ru.room.cancel}
 			</button>
 			<button
 				type="button"
 				class="modal-btn-primary"
 				data-testid="transfer-host-confirm"
-				onclick={confirm}
+				disabled={busy}
+				onclick={() => void confirm()}
 			>
 				{ru.room.transfer}
 			</button>
