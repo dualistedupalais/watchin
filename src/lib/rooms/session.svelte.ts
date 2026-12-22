@@ -774,6 +774,7 @@ export class RoomSession {
 		const self = snapshot.members.find((member) => member.userId === this.userId);
 		if (self) this.#joinedAtMs = self.joinedAtMs;
 		this.#onStateApplied?.(snapshot.state);
+		void this.#maybeClaimHost();
 	}
 
 	async #maybeClaimHost(): Promise<void> {
@@ -968,6 +969,7 @@ export class RoomSession {
 				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
 			}
 			this.#engine?.setHostPresent(this.hostPresent);
+			void this.#maybeClaimHost();
 		} catch (error) {
 			if (!this.#destroyed && generation === this.#connectGeneration) {
 				this.#reportError(error);

@@ -7,9 +7,14 @@ export interface EmojiItem {
 let cached: EmojiItem[] | null = null;
 let loading: Promise<EmojiItem[]> | null = null;
 
+export function getCachedEmojiCatalog(): EmojiItem[] | null {
+	return cached;
+}
+
 function normalize(value: string): string {
 	return value
 		.toLowerCase()
+		.replace(/ё/g, 'е')
 		.trim()
 		.replace(/[_\s]+/g, ' ');
 }
@@ -59,7 +64,7 @@ export function filterEmojis(items: readonly EmojiItem[], query: string): EmojiI
 	const out: EmojiItem[] = [];
 	for (const item of items) {
 		const ru = RU_KEYWORDS[item.id];
-		const hay = item.id + ' ' + item.kw.join(' ') + (ru ? ' ' + ru.join(' ') : '');
+		const hay = normalize(item.id + ' ' + item.kw.join(' ') + (ru ? ' ' + ru.join(' ') : ''));
 		let ok = true;
 		for (const token of tokens) {
 			if (!hay.includes(token)) {

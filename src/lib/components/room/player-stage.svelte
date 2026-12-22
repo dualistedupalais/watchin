@@ -91,7 +91,8 @@
 		);
 		seenToastId = last.id;
 		if (fresh.length === 0) return;
-		// Show toast for incoming messages.
+		// Show toast for incoming messages only in fullscreen when chat is hidden.
+		if (!fullscreen.active || chatOpen) return;
 		for (const entry of fresh) {
 			if (chatToasts.some((t) => t.id === entry.id)) continue;
 			const toastText =
@@ -114,6 +115,15 @@
 			}, CHAT_TOAST_MS);
 			chatToastTimers.set(entry.id, timer);
 		}
+	});
+
+	$effect(() => {
+		// Toasts are allowed only in fullscreen when chat panel is hidden.
+		if (fullscreen.active && !chatOpen) return;
+		if (chatToasts.length === 0) return;
+		for (const timer of chatToastTimers.values()) clearTimeout(timer);
+		chatToastTimers.clear();
+		chatToasts = [];
 	});
 
 	function scheduleHide(pointerType: 'mouse' | 'touch' | 'pen' = lastPointerType): void {
@@ -142,13 +152,24 @@
 		}
 	}
 
+	function isChatInteractionTarget(target: EventTarget | null): boolean {
+		if (!(target instanceof Element)) return false;
+		return Boolean(
+			target.closest('[data-testid="fullscreen-chat-panel"]') ||
+			target.closest('[data-testid="fullscreen-chat"]') ||
+			target.closest('.watchin-fullscreen-chat')
+		);
+	}
+
 	function handlePointerMove(event: PointerEvent): void {
+		if (isChatInteractionTarget(event.target)) return;
 		showControls(
 			event.pointerType === 'touch' ? 'touch' : event.pointerType === 'pen' ? 'pen' : 'mouse'
 		);
 	}
 
 	function handlePointerDown(event: PointerEvent): void {
+		if (isChatInteractionTarget(event.target)) return;
 		const pointerType =
 			event.pointerType === 'touch' ? 'touch' : event.pointerType === 'pen' ? 'pen' : 'mouse';
 		if (pointerType !== 'mouse') {
@@ -469,7 +490,7 @@
 			{@render controls()}
 		</div>
 	{/if}
-	{#if chatToasts.length > 0}
+	{#if chatToasts.length > 0 && fullscreen.active && !chatOpen}
 		<div class="chat-toast-stack" aria-live="polite" aria-label={ru.room.chat.newMessagesLabel}>
 			{#each chatToasts as toast (toast.id)}
 				<div class="chat-toast">

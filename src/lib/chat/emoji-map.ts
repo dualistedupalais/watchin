@@ -9,7 +9,7 @@ export const DEFAULT_EMOJI_IDS: readonly string[] = [
 	'thinking_face',
 	'fire',
 	'broken_heart',
-	'party_popper',
+	'fireworks',
 	'face_screaming_in_fear',
 	'dizzy_face',
 	'melting_face',
@@ -20,13 +20,13 @@ export const DEFAULT_EMOJI_IDS: readonly string[] = [
 	'face_with_raised_eyebrow',
 	'pouting_face',
 	'love_you_gesture',
-	'hundred_points',
+	'cat_face',
 	'pink_heart',
 	'smiling_face_with_halo',
 	'nerd_face',
 	'angry_face',
 	'face_with_peeking_eye',
-	'index_pointing_at_the_viewer',
+	'cat_with_wry_smile',
 	'heart_exclamation',
 	'smiling_face_with_heart_eyes',
 	'ghost',
@@ -44,8 +44,13 @@ export const DEFAULT_EMOJI_IDS: readonly string[] = [
  */
 import { GENERATED_UNICODE_TO_EMOJI_ID } from './emoji-unicode-generated';
 
+const TEXT_PUNCTUATION_IDS = new Set(['exclamation_mark', 'question_mark']);
+const TEXT_PUNCTUATION_KEYS = new Set(['!', '?']);
+
 export const UNICODE_TO_EMOJI_ID: ReadonlyMap<string, string> = new Map<string, string>(
-	Object.entries(GENERATED_UNICODE_TO_EMOJI_ID)
+	Object.entries(GENERATED_UNICODE_TO_EMOJI_ID).filter(
+		([key, id]) => !TEXT_PUNCTUATION_IDS.has(id) && !TEXT_PUNCTUATION_KEYS.has(key)
+	)
 );
 
 const EMOJI_IDS_SET = new Set<string>(DEFAULT_EMOJI_IDS);
@@ -156,6 +161,8 @@ export const RU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
 	fire: ['огонь', 'жар', '🔥'],
 	broken_heart: ['разбитое сердце', 'грусть'],
 	party_popper: ['праздник', 'ура', 'поздравляю'],
+	fireworks: ['салют', 'фейерверк', 'праздник', 'ура'],
+	confetti_ball: ['конфетти', 'праздник', 'шар'],
 	face_screaming_in_fear: ['страх', 'крик', 'ужас'],
 	flushed_face: ['смущение', 'ой', 'краснею'],
 	melting_face: ['таю', 'жара'],
@@ -223,8 +230,17 @@ export const RU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
 	tired_face: ['устал'],
 	yawning_face: ['зевота'],
 	face_with_steam_from_nose: ['злой', 'фырк'],
-	cat_face: ['кот'],
-	dog_face: ['собака'],
+	cat_face: ['кот', 'кошка', 'котик', 'мордочка'],
+	cat_with_wry_smile: ['кот', 'кошка', 'ухмылка', 'ухмыляется', 'хитрый кот'],
+	grinning_cat: ['кот', 'кошка', 'улыбка'],
+	grinning_cat_with_smiling_eyes: ['кот', 'кошка', 'улыбка'],
+	smiling_cat_with_heart_eyes: ['кот', 'кошка', 'влюблен'],
+	kissing_cat: ['кот', 'кошка', 'поцелуй'],
+	crying_cat: ['кот', 'кошка', 'плачет'],
+	pouting_cat: ['кот', 'кошка', 'злой'],
+	weary_cat: ['кот', 'кошка', 'устал'],
+	cat_with_tears_of_joy: ['кот', 'кошка', 'смех', 'слезы'],
+	dog_face: ['собака', 'пес'],
 	monkey_face: ['обезьяна'],
 	see_no_evil_monkey: ['не вижу'],
 	hear_no_evil_monkey: ['не слышу'],
