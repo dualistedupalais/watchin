@@ -348,10 +348,6 @@
 		}
 	}
 
-	function closeEmojiPicker(): void {
-		emojiOpen = false;
-	}
-
 	function closeEmojiPickerFromX(): void {
 		emojiQuery = '';
 		emojiVisibleCount = 120;
